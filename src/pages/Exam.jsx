@@ -13,7 +13,7 @@ export default function Exam() {
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase.from('soal').select('*').order('id')
+      const { data } = await supabase.from('soal_ujian').select('*').order('id')
       if (data) setSoal(data)
       setLoading(false)
     }

@@ -1,3 +1,5 @@
+import LandingLogin from './pages/LandingLogin'
+import LandingPage from './pages/LandingPage'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { createClient } from '@supabase/supabase-js'
@@ -8,7 +10,7 @@ function doLogout() { localStorage.clear(); sessionStorage.clear(); window.locat
 function getUser() { try { return JSON.parse(localStorage.getItem('cat_user') || 'null') } catch { return null } }
 function RequireRole({ role, children }) {
   const user = getUser()
-  if (!user) return <Navigate to="/" replace />
+  if (!user) return <Navigate to="/login" replace />
   const r = (user.role || 'peserta').toLowerCase()
   if (r !== role) {
     if (r === 'admin') return <Navigate to="/admin" replace />
@@ -306,7 +308,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LandingLogin />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LandingLogin />} />
         <Route path="/dashboard" element={<RequireRole role="peserta"><DashboardPeserta /></RequireRole>} />
         <Route path="/ujian" element={<RequireRole role="peserta"><Ujian /></RequireRole>} />
         <Route path="/admin" element={<RequireRole role="admin"><Admin /></RequireRole>} />

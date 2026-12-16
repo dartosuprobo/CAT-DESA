@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
+import { createClient } from '@supabase/supabase-js'
+
+// Bikin koneksi Supabase langsung di sini, gak butuh file lib lagi
+// Jadi gak akan ada lagi error "Could not resolve ../lib/supabaseClient"
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY
+)
 
 export default function LandingLogin() {
   const [username, setUsername] = useState('')

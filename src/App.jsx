@@ -1,23 +1,33 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import LandingLogin from './pages/LandingLogin.jsx'
-import Dashboard from './pages/Dashboard.jsx'
-import Exam from './pages/Exam.jsx'
-import Result from './pages/Result.jsx'
-import AdminSoal from './pages/AdminSoal.jsx'
-import Pengawas from './pages/Pengawas.jsx'
+import LandingLogin from './pages/LandingLogin'
 
-export default function App(){
+function Dashboard() {
   const user = JSON.parse(localStorage.getItem('cat_user') || 'null')
+  if (!user) return <Navigate to="/" replace />
+
+  return (
+    <div style={{ padding: 24, fontFamily: 'sans-serif' }}>
+      <h1>Selamat Datang, {user.nama || user.username} 👋</h1>
+      <p>Username: {user.username}</p>
+      <p>Role: {user.role}</p>
+      <p style={{ background: '#dcfce7', padding: 12, borderRadius: 8 }}>✅ Login Berhasil! Kamu sudah masuk Dashboard.</p>
+      <button
+        onClick={() => { localStorage.removeItem('cat_user'); localStorage.removeItem('user'); window.location.href = '/' }}
+        style={{ padding: '10px 16px', background: '#ef4444', color: '#fff', border: 0, borderRadius: 8, cursor: 'pointer', marginTop: 12 }}
+      >
+        Logout
+      </button>
+    </div>
+  )
+}
+
+export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={user ? <Navigate to="/dashboard" /> : <LandingLogin />} />
-        <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/" />} />
-        <Route path="/exam" element={user?.role==='peserta' ? <Exam /> : <Navigate to="/dashboard" />} />
-        <Route path="/result" element={<Result />} />
-        <Route path="/admin-soal" element={user?.role==='admin' ? <AdminSoal /> : <Navigate to="/dashboard" />} />
-        <Route path="/pengawas" element={user?.role==='pengawas' || user?.role==='admin' ? <Pengawas /> : <Navigate to="/dashboard" />} />
-        <Route path="*" element={<Navigate to="/" />} />
+        <Route path="/" element={<LandingLogin />} />
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

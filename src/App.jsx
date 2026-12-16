@@ -23,6 +23,19 @@ const label = { fontSize: 11, fontWeight: 800, color: '#475569', letterSpacing: 
 const cardWhite = { background: '#fff', padding: 18, borderRadius: 20, boxShadow: '0 4px 20px rgba(15,23,42,0.05)' }
 const selectFilter = { padding: '10px 12px', borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', fontSize: 13, minWidth: 130 }
 
+// Normalisasi soal: tabel kamu pakai opsi_a, opsi_b, opsi_c, opsi_d
+const normSoal = (s) => ({
+  ...s,
+  pertanyaan: s.pertanyaan || s.soal || '',
+  kategori: s.kategori || 'Umum',
+  opsi_a: s.opsi_a || s.pilihan_a || s.a || '',
+  opsi_b: s.opsi_b || s.pilihan_b || s.b || '',
+  opsi_c: s.opsi_c || s.pilihan_c || s.c || '',
+  opsi_d: s.opsi_d || s.pilihan_d || s.d || '',
+  opsi_e: s.opsi_e || s.pilihan_e || s.e || '',
+  kunci_jawaban: s.kunci_jawaban || s.kunci || s.jawaban_benar || 'A',
+})
+
 function Pagination({ page, totalPages, onPage }) {
   if (totalPages <= 1) return null
   return (
@@ -76,7 +89,7 @@ function AdminDashboard() {
   useEffect(() => {
     supabase.from('users').select('*').then(({ data }) => setUsers(data || []))
     supabase.from('hasil_ujian').select('*').order('created_at', { ascending: false }).then(({ data }) => setHasil(data || []))
-    supabase.from('soal').select('*').then(({ data }) => setSoal(data || []))
+    supabase.from('soal').select('*').then(({ data }) => setSoal((data || []).map(normSoal)))
     supabase.from('pendaftaran_peserta').select('*').order('created_at', { ascending: false }).then(({ data }) => setPendaftar(data || []))
     supabase.from('tokens').select('*').then(({ data }) => setTokens(data || []))
   }, [])
@@ -92,7 +105,7 @@ function AdminDashboard() {
   const top = ranking.slice(0, 5)
   return (
     <div>
-      <div><h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>OVERVIEW <span style={{ fontSize: 11, fontWeight: 500, color: '#64748b' }}>• Ranking Nilai Tertinggi • Data Real</span></h2><p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0' }}>Pendaftar: <b>{pendaftar.length}</b> • User Peserta: <b>{pesertaUser.length}</b> • Soal: <b>{soal.length}</b> • Token Aktif: <b>{tokenAktif ? tokenAktif.kode : 'Belum ada'}</b> • Sistem: <b>Cari Nilai Tertinggi (Bukan Lulus / Tidak Lulus)</b></p></div>
+      <div><h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>OVERVIEW <span style={{ fontSize: 11, fontWeight: 500, color: '#64748b' }}>• Ranking Nilai Tertinggi • Data Real</span></h2><p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0' }}>Pendaftar: <b>{pendaftar.length}</b> • User Peserta: <b>{pesertaUser.length}</b> • Soal: <b>{soal.length}</b> • Token Aktif: <b>{tokenAktif ? tokenAktif.kode : 'Belum ada'}</b> • Sistem: <b>Cari Nilai Tertinggi</b></p></div>
       <div className="grid-5" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginTop: 14 }}>
         <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>TOTAL PENDAFTAR</span><div style={{ fontSize: 28, fontWeight: 900 }}>{pendaftar.length}</div><div style={{ fontSize: 11 }}>Form Pendaftaran</div></div>
         <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>SUDAH UJIAN</span><div style={{ fontSize: 28, fontWeight: 900 }}>{sudahUjian}</div><div style={{ fontSize: 11 }}>Belum: {belumUjian} orang</div></div>
@@ -151,7 +164,6 @@ function PendaftaranPeserta() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📝 Pendaftaran Peserta</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total: <b>{list.length}</b> • Menampilkan: <b>{filtered.length}</b> • Halaman {page}/{totalPages || 1}</p></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button onClick={() => downloadCSV('pendaftaran.csv', filtered)} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>⬇ Export CSV</button><label style={{ background: '#f59e0b', color: '#fff', padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>⬆ Import CSV<input type="file" accept=".csv" onChange={handleImport} style={{ display: 'none' }} /></label><button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Daftar Baru'}</button></div></div>
-      <p style={{ fontSize: 11, color: '#64748b' }}>Format Import CSV header: <code>lowongan,nama,nik,kk,tempat_lahir,tanggal_lahir,jenis_kelamin,agama,status_perkawinan,pendidikan_terakhir,provinsi,kabupaten,kecamatan,desa,dusun,alamat_lengkap,no_hp,email</code></p>
       <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 8 }}>
         <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL PENDAFTAR</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
         <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>LAKI-LAKI</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((x) => x.jenis_kelamin === 'Laki-laki').length}</div></div>
@@ -292,23 +304,28 @@ function KelolaToken() {
 }
 
 function KelolaSoal({ bisaEdit }) {
-  const [list, setList] = useState([]); const [showForm, setShowForm] = useState(false); const [search, setSearch] = useState(''); const [page, setPage] = useState(1); const [form, setForm] = useState({ pertanyaan: '', pilihan_a: '', pilihan_b: '', pilihan_c: '', pilihan_d: '', pilihan_e: '', kunci_jawaban: 'A' })
-  const load = () => supabase.from('soal').select('*').order('id').then(({ data }) => setList(data || []))
+  const [list, setList] = useState([]); const [showForm, setShowForm] = useState(false); const [search, setSearch] = useState(''); const [page, setPage] = useState(1); const [form, setForm] = useState({ kategori: 'agama', pertanyaan: '', opsi_a: '', opsi_b: '', opsi_c: '', opsi_d: '', kunci_jawaban: 'A' })
+  const load = () => supabase.from('soal').select('*').order('id').then(({ data }) => setList((data || []).map(normSoal)))
   useEffect(() => { load() }, [])
-  const simpan = async (e) => { e.preventDefault(); const { error } = await supabase.from('soal').insert([form]); if (error) return alert(error.message); setForm({ pertanyaan: '', pilihan_a: '', pilihan_b: '', pilihan_c: '', pilihan_d: '', pilihan_e: '', kunci_jawaban: 'A' }); setShowForm(false); load() }
+  const simpan = async (e) => { e.preventDefault(); if (!form.pertanyaan || !form.opsi_a || !form.opsi_b) return alert('Pertanyaan + Opsi A + Opsi B wajib diisi!'); const { error } = await supabase.from('soal').insert([form]); if (error) return alert(error.message); alert('Soal ditambah!'); setForm({ kategori: 'agama', pertanyaan: '', opsi_a: '', opsi_b: '', opsi_c: '', opsi_d: '', kunci_jawaban: 'A' }); setShowForm(false); load() }
   const hapus = async (id) => { if (!confirm('Hapus soal?')) return; await supabase.from('soal').delete().eq('id', id); load() }
-  const filtered = list.filter((s) => (s.pertanyaan || s.soal || '').toLowerCase().includes(search.toLowerCase()))
+  const filtered = list.filter((s) => (s.pertanyaan || '').toLowerCase().includes(search.toLowerCase()) || (s.kategori || '').toLowerCase().includes(search.toLowerCase()))
   const perPage = 10; const totalPages = Math.ceil(filtered.length / perPage); const paged = filtered.slice((page - 1) * perPage, page * perPage)
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📚 Kelola Soal</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total {list.length} soal • Menampilkan {paged.length} • Halaman {page}/{totalPages || 1}</p></div>{bisaEdit && <button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 14, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Buat Soal Baru'}</button>}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📚 Kelola Soal</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total {list.length} soal • Kategori: agama, dll • Halaman {page}/{totalPages || 1}</p></div>{bisaEdit && <button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 14, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Buat Soal Baru'}</button>}</div>
       <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 12 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL SOAL</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length} / 100</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>SOAL LENGKAP A-E</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((s) => s.pilihan_e).length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>KUNCI TERBANYAK</span><div style={{ fontSize: 26, fontWeight: 900 }}>{['A', 'B', 'C', 'D', 'E'].sort((a, b) => list.filter((s) => s.kunci_jawaban === b).length - list.filter((s) => s.kunci_jawaban === a).length)[0] || '—'}</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL SOAL</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>KATEGORI</span><div style={{ fontSize: 16, fontWeight: 900 }}>{[...new Set(list.map((s) => s.kategori))].join(', ') || '—'}</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>KUNCI TERBANYAK</span><div style={{ fontSize: 26, fontWeight: 900 }}>{['A', 'B', 'C', 'D'].sort((a, b) => list.filter((s) => s.kunci_jawaban === b).length - list.filter((s) => s.kunci_jawaban === a).length)[0] || '—'}</div></div>
       </div>
-      {bisaEdit && showForm && <form onSubmit={simpan} style={{ ...cardWhite, marginTop: 12 }}><textarea value={form.pertanyaan} onChange={(e) => setForm({ ...form, pertanyaan: e.target.value })} style={{ ...input, minHeight: 80 }} placeholder="Pertanyaan" />{['a', 'b', 'c', 'd', 'e'].map((k) => <input key={k} value={form['pilihan_' + k]} onChange={(e) => setForm({ ...form, ['pilihan_' + k]: e.target.value })} style={{ ...input, marginTop: 8 }} placeholder={'Pilihan ' + k.toUpperCase()} />)}<select value={form.kunci_jawaban} onChange={(e) => setForm({ ...form, kunci_jawaban: e.target.value })} style={{ ...input, marginTop: 8 }}><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option></select><button style={{ width: '100%', marginTop: 10, background: '#16a34a', color: '#fff', border: 0, padding: 14, borderRadius: 14, fontWeight: 800 }}>💾 Simpan Soal</button></form>}
-      <div style={{ ...cardWhite, marginTop: 12 }}><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="🔍 Cari soal..." style={{ padding: '10px 14px', borderRadius: 20, border: '1px solid #e2e8f0', width: '100%', boxSizing: 'border-box' }} /><div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>{paged.map((s, i) => { const nomor = (page - 1) * perPage + i + 1; return (<div key={s.id} style={{ background: '#f8fafc', padding: 14, borderRadius: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><b>Soal {nomor}</b><span style={{ background: '#dcfce7', padding: '4px 10px', borderRadius: 20, fontSize: 12 }}>Kunci: {s.kunci_jawaban}</span></div><p style={{ margin: '8px 0' }}>{s.pertanyaan || s.soal}</p><div style={{ fontSize: 12, color: '#64748b' }}>A. {s.pilihan_a} • B. {s.pilihan_b} • C. {s.pilihan_c} • D. {s.pilihan_d} {s.pilihan_e && `• E. ${s.pilihan_e}`}</div>{bisaEdit && <button onClick={() => hapus(s.id)} style={{ marginTop: 8, background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>🗑 Hapus</button>}</div>) })}</div><Pagination page={page} totalPages={totalPages} onPage={setPage} /></div>
+      {bisaEdit && showForm && <form onSubmit={simpan} style={{ ...cardWhite, marginTop: 12 }}>
+        <div><div style={label}>KATEGORI</div><select value={form.kategori} onChange={(e) => setForm({ ...form, kategori: e.target.value })} style={input}><option value="agama">agama</option><option value="TWK">TWK</option><option value="TIU">TIU</option><option value="TKP">TKP</option><option value="Desa">Desa</option><option value="Umum">Umum</option></select></div>
+        <div style={{ marginTop: 8 }}><div style={label}>PERTANYAAN</div><textarea value={form.pertanyaan} onChange={(e) => setForm({ ...form, pertanyaan: e.target.value })} style={{ ...input, minHeight: 80 }} placeholder="Tulis soal..." /></div>
+        {['a', 'b', 'c', 'd'].map((k) => <div key={k} style={{ marginTop: 8 }}><div style={label}>OPSI {k.toUpperCase()}</div><input value={form['opsi_' + k]} onChange={(e) => setForm({ ...form, ['opsi_' + k]: e.target.value })} style={input} placeholder={'Opsi ' + k.toUpperCase()} /></div>)}
+        <div style={{ marginTop: 8 }}><div style={label}>KUNCI JAWABAN</div><select value={form.kunci_jawaban} onChange={(e) => setForm({ ...form, kunci_jawaban: e.target.value })} style={input}><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
+        <button style={{ width: '100%', marginTop: 10, background: '#16a34a', color: '#fff', border: 0, padding: 14, borderRadius: 14, fontWeight: 800 }}>💾 Simpan Soal</button></form>}
+      <div style={{ ...cardWhite, marginTop: 12 }}><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="🔍 Cari soal / kategori..." style={{ padding: '10px 14px', borderRadius: 20, border: '1px solid #e2e8f0', width: '100%', boxSizing: 'border-box' }} /><div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>{paged.map((s, i) => { const nomor = (page - 1) * perPage + i + 1; return (<div key={s.id} style={{ background: '#f8fafc', padding: 14, borderRadius: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}><b>Soal {nomor} • {s.kategori}</b><span style={{ background: '#dcfce7', padding: '4px 10px', borderRadius: 20, fontSize: 12 }}>Kunci: {s.kunci_jawaban}</span></div><p style={{ margin: '8px 0' }}>{s.pertanyaan}</p><div style={{ fontSize: 12, color: '#64748b' }}>A. {s.opsi_a} • B. {s.opsi_b} • C. {s.opsi_c} • D. {s.opsi_d}</div>{bisaEdit && <button onClick={() => hapus(s.id)} style={{ marginTop: 8, background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>🗑 Hapus</button>}</div>) })}</div><Pagination page={page} totalPages={totalPages} onPage={setPage} /></div>
     </div>
   )
 }
@@ -369,22 +386,24 @@ function Ujian() {
         alert(`⚠️ Kamu sudah pernah ujian!\nNilai kamu: ${data[0].nilai}\nUjian hanya 1x. Hubungi panitia kalau mau reset.`)
         nav('/dashboard'); return
       }
-      supabase.from('soal').select('*').order('id').limit(100).then(({ data: soalData }) => {
-        const soalValid = (soalData || []).filter((s) => s.pilihan_a && s.pilihan_b)
-        if (soalValid.length === 0) { alert('Soal belum tersedia / pilihan jawaban kosong. Hubungi admin!'); nav('/dashboard'); return }
+      supabase.from('soal').select('*').order('id').limit(100).then(({ data: soalData, error }) => {
+        if (error) { alert('Gagal load soal: ' + error.message); nav('/dashboard'); return }
+        if (!soalData || soalData.length === 0) { alert('Soal belum ada sama sekali di database. Admin belum isi soal!'); nav('/dashboard'); return }
+        const soalValid = soalData.map(normSoal).filter((s) => s.pertanyaan && (s.opsi_a || s.opsi_b))
+        if (soalValid.length === 0) { alert('Soal ada ' + soalData.length + ' tapi pertanyaan / opsi kosong. Cek Supabase > soal'); nav('/dashboard'); return }
         setSoal(soalValid); setLoading(false)
       })
     })
   }, [])
   useEffect(() => { if (loading || selesai) return; if (sisaDetik <= 0) { handleSelesai(); return } const t = setTimeout(() => setSisaDetik(sisaDetik - 1), 1000); return () => clearTimeout(t) }, [sisaDetik, loading, selesai])
-  const handleSelesai = async () => { let benar = 0; soal.forEach((s) => { const kunci = s.kunci_jawaban || s.kunci || s.jawaban_benar; if (jawaban[s.id] === kunci) benar++ }); const n = Math.round((benar / soal.length) * 100); setNilai(n); setSelesai(true); await supabase.from('hasil_ujian').insert([{ username: user.username, nama: user.nama, nilai: n, benar, total_soal: soal.length }]).then(() => {}) }
+  const handleSelesai = async () => { let benar = 0; soal.forEach((s) => { if (jawaban[s.id] === s.kunci_jawaban) benar++ }); const n = soal.length ? Math.round((benar / soal.length) * 100) : 0; setNilai(n); setSelesai(true); await supabase.from('hasil_ujian').insert([{ username: user.username, nama: user.nama, nilai: n, benar, total_soal: soal.length }]) }
   if (!user) return null
   if (loading) return <div style={{ padding: 40 }}>Memuat soal...</div>
   if (selesai) return <div style={{ padding: 40, textAlign: 'center' }}><h1>🎉 Selesai! Nilai Kamu: {nilai}</h1><p>Lihat peringkatmu di dashboard.</p><button onClick={() => nav('/dashboard')} style={{ padding: '12px 20px', background: '#2563eb', color: '#fff', border: 0, borderRadius: 10, marginRight: 8 }}>Lihat Ranking →</button><button onClick={doLogout} style={{ padding: '12px 20px', background: '#ef4444', color: '#fff', border: 0, borderRadius: 10 }}>Keluar</button></div>
   const s = soal[current]; const menit = Math.floor(sisaDetik / 60); const detik = sisaDetik % 60
-  const opsi = [{ key: 'A', text: s.pilihan_a }, { key: 'B', text: s.pilihan_b }, { key: 'C', text: s.pilihan_c }, { key: 'D', text: s.pilihan_d }, { key: 'E', text: s.pilihan_e }].filter(o => o.text)
+  const opsi = [{ key: 'A', text: s.opsi_a }, { key: 'B', text: s.opsi_b }, { key: 'C', text: s.opsi_c }, { key: 'D', text: s.opsi_d }, { key: 'E', text: s.opsi_e }].filter(o => o.text && String(o.text).trim() !== '')
   const menus = [{ path: '/dashboard', icon: '🏠', label: 'Overview' }, { path: '/ujian', icon: '📝', label: 'Mulai Ujian' }]
-  return (<LayoutDark menus={menus} user={user} activePath="/ujian" title="STUDENT DASHBOARD" subtitle="CAT Desa • Peserta"><div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><b>Soal {current + 1} dari {soal.length} • Dijawab {Object.keys(jawaban).length}</b><span style={{ background: '#fee2e2', padding: '8px 14px', borderRadius: 20, fontWeight: 800 }}>⏰ {menit}:{detik < 10 ? '0' + detik : detik}</span></div><div style={{ ...cardWhite, marginTop: 12 }}><h3 style={{ lineHeight: 1.6 }}>{s.pertanyaan || s.soal}</h3>{opsi.map((o) => <label key={o.key} style={{ display: 'block', border: jawaban[s.id] === o.key ? '2px solid #2563eb' : '1px solid #e2e8f0', padding: 14, borderRadius: 14, marginTop: 10, cursor: 'pointer', background: jawaban[s.id] === o.key ? '#eff6ff' : '#fff' }}><input type="radio" checked={jawaban[s.id] === o.key} onChange={() => setJawaban({ ...jawaban, [s.id]: o.key })} /> <b>{o.key}.</b> {o.text}</label>)}<div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20, gap: 10 }}><button disabled={current === 0} onClick={() => setCurrent(current - 1)}>← Sebelumnya</button>{current < soal.length - 1 ? <button onClick={() => setCurrent(current + 1)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12 }}>Berikutnya →</button> : <button onClick={handleSelesai} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12 }}>Selesai ✓</button>}</div></div></LayoutDark>)
+  return (<LayoutDark menus={menus} user={user} activePath="/ujian" title="STUDENT DASHBOARD" subtitle="CAT Desa • Peserta"><div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><b>Soal {current + 1} dari {soal.length} • {s.kategori} • Dijawab {Object.keys(jawaban).length}</b><span style={{ background: '#fee2e2', padding: '8px 14px', borderRadius: 20, fontWeight: 800 }}>⏰ {menit}:{detik < 10 ? '0' + detik : detik}</span></div><div style={{ ...cardWhite, marginTop: 12 }}><h3 style={{ lineHeight: 1.6 }}>{s.pertanyaan}</h3>{opsi.map((o) => <label key={o.key} style={{ display: 'block', border: jawaban[s.id] === o.key ? '2px solid #2563eb' : '1px solid #e2e8f0', padding: 14, borderRadius: 14, marginTop: 10, cursor: 'pointer', background: jawaban[s.id] === o.key ? '#eff6ff' : '#fff' }}><input type="radio" checked={jawaban[s.id] === o.key} onChange={() => setJawaban({ ...jawaban, [s.id]: o.key })} /> <b>{o.key}.</b> {o.text}</label>)}<div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20, gap: 10 }}><button disabled={current === 0} onClick={() => setCurrent(current - 1)}>← Sebelumnya</button>{current < soal.length - 1 ? <button onClick={() => setCurrent(current + 1)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12 }}>Berikutnya →</button> : <button onClick={handleSelesai} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12 }}>Selesai ✓</button>}</div></div></LayoutDark>)
 }
 
 function Admin() {

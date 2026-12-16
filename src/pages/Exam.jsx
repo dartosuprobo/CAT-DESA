@@ -1,110 +1,167 @@
-import { useState, useEffect } from 'react'
-import { supabase } from '../supabaseClient'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { supabase } from '../supabaseClient'
+import Layout from '../components/Layout.jsx'
 
-export default function Exam() {
+export default function Exam(){
+  const navigate = useNavigate()
   const [soal, setSoal] = useState([])
   const [current, setCurrent] = useState(0)
   const [jawaban, setJawaban] = useState({})
   const [sisaDetik, setSisaDetik] = useState(120 * 60)
-  const [showPeta, setShowPeta] = useState(false)
+  const [pelanggaran, setPelanggaran] = useState(0)
   const [loading, setLoading] = useState(true)
-  const navigate = useNavigate()
+  const ujianId = localStorage.getItem('ujian_id')
+  const user = JSON.parse(localStorage.getItem('cat_user') || '{}')
+  const nama = localStorage.getItem('peserta_nama') || user.nama || user.username || 'Peserta'
+  const timerRef = useRef(null)
+  const sudahSelesai = useRef(false)
 
-  useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase.from('soal_ujian').select('*').order('id')
-      if (data) setSoal(data)
+  // 1. LOAD SOAL - SESUAI TABEL ASLI: opsi_a, kunci_jawaban
+  useEffect(()=>{
+    if(!ujianId){ navigate('/dashboard'); return }
+    const load = async ()=>{
+      const { data: soalData, error } = await supabase.from('soal').select('*').order('id')
+      if(error){ alert('Gagal load soal: '+error.message); return }
+      setSoal(soalData || [])
+      const { data: ujian } = await supabase.from('ujian').select('jawaban, sisa_waktu, status').eq('id', ujianId).single()
+      if(ujian?.status === 'selesai' || ujian?.status === 'diskualifikasi'){ navigate('/result'); return }
+      if(ujian?.jawaban) setJawaban(ujian.jawaban)
+      if(ujian?.sisa_waktu) setSisaDetik(ujian.sisa_waktu)
       setLoading(false)
     }
     load()
-  }, [])
+  },[])
 
-  useEffect(() => {
-    if (sisaDetik <= 0) { handleSelesai(); return }
-    const t = setInterval(() => setSisaDetik(s => s - 1), 1000)
-    return () => clearInterval(t)
-  }, [sisaDetik])
+  // 2. TIMER + AUTO SAVE
+  useEffect(()=>{
+    if(loading) return
+    timerRef.current = setInterval(()=>{
+      setSisaDetik(prev=>{
+        if(prev <= 1){ clearInterval(timerRef.current); handleSelesai(true); return 0 }
+        return prev - 1
+      })
+    },1000)
+    const autoSave = setInterval(async ()=>{
+      await supabase.from('ujian').update({ jawaban, sisa_waktu: sisaDetik }).eq('id', ujianId)
+    },10000)
+    return ()=>{ clearInterval(timerRef.current); clearInterval(autoSave) }
+  },[loading, jawaban, sisaDetik])
 
-  const pilihJawaban = (huruf) => {
-    setJawaban(prev => ({ ...prev, [soal[current].id]: huruf }))
-  }
-
-  const handleSelesai = async () => {
-    const ujianId = localStorage.getItem('ujian_id')
-    const peserta = JSON.parse(localStorage.getItem('peserta') || '{}')
-    let benar = 0
-    soal.forEach(s => { if (jawaban[s.id] === s.jawaban_benar) benar++ })
-    const nilai = Math.round((benar / soal.length) * 100)
-    if (ujianId) {
-      await supabase.from('ujian').update({ status: 'selesai', nilai, jawaban: jawaban }).eq('id', ujianId)
+  // 3. ANTI CHEAT
+  useEffect(()=>{
+    const tambah = ()=>{
+      setPelanggaran(p=>{
+        const baru = p + 1
+        if(baru >= 3){ alert('DISKUALIFIKASI: 3x Pelanggaran!'); handleDiskualifikasi(); }
+        else alert(`Peringatan ${baru}/3: Jangan pindah tab / keluar Full Screen!`)
+        return baru
+      })
     }
-    alert(`Ujian selesai! Nilai kamu: ${nilai}`)
-    navigate('/')
+    const onVis = ()=>{ if(document.hidden) tambah() }
+    const onBlur = ()=> tambah()
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('blur', onBlur)
+    return ()=>{ document.removeEventListener('visibilitychange', onVis); window.removeEventListener('blur', onBlur) }
+  },[])
+
+  const pilihJawaban = (idSoal, huruf)=> setJawaban(prev=>({...prev, [idSoal]: huruf}))
+
+  const handleDiskualifikasi = async ()=>{
+    if(sudahSelesai.current) return; sudahSelesai.current = true
+    clearInterval(timerRef.current)
+    await supabase.from('ujian').update({ status:'diskualifikasi', nilai:0 }).eq('id', ujianId)
+    navigate('/result')
   }
 
-  const prev = () => { if (current > 0) setCurrent(current - 1); window.scrollTo(0,0) }
-  const next = () => { if (current < soal.length - 1) setCurrent(current + 1); window.scrollTo(0,0) }
+  const handleSelesai = async (auto=false)=>{
+    if(sudahSelesai.current) return
+    if(!auto && !confirm('Yakin selesai & kirim jawaban?')) return
+    sudahSelesai.current = true
+    clearInterval(timerRef.current)
+    // HITUNG NILAI - PAKAI kunci_jawaban (BUKAN kunci)
+    let benar = 0
+    soal.forEach(s=>{ if(jawaban[s.id] === s.kunci_jawaban) benar++ })
+    const nilai = soal.length ? Math.round((benar / soal.length) * 100) : 0
+    await supabase.from('ujian').update({ jawaban, nilai, status:'selesai', sisa_waktu:0 }).eq('id', ujianId)
+    if(document.exitFullscreen) document.exitFullscreen().catch(()=>{})
+    navigate('/result')
+  }
 
-  if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Memuat soal...</div>
-  if (soal.length === 0) return <div style={{ padding: 40, textAlign: 'center' }}>Soal belum ada di Supabase!</div>
+  const masukFullscreen = ()=>{ if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{}) }
+
+  if(loading) return <Layout title="Ujian"><p>Memuat soal...</p></Layout>
+  if(!soal.length) return <Layout title="Ujian"><div className="card"><p>Soal belum ada. Hubungi panitia.</p></div></Layout>
 
   const s = soal[current]
-  const dijawabCount = Object.keys(jawaban).length
+  const menit = Math.floor(sisaDetik / 60)
+  const detik = sisaDetik % 60
+  const terjawab = Object.keys(jawaban).length
 
   return (
-    <div style={{ maxWidth: 480, margin: '0 auto', paddingBottom: 100 }}>
-      {/* HEADER + PROGRESS */}
-      <div style={{ background: 'white', padding: '12px 16px', position: 'sticky', top: 0, zIndex: 10, borderBottom: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 6 }}>
-          <span>Soal {current + 1} dari {soal.length}</span>
-          <span style={{ color: sisaDetik < 300 ? '#ef4444' : '#2563eb' }}>⏱️ {Math.floor(sisaDetik/60)}:{String(sisaDetik%60).padStart(2,'0')}</span>
-        </div>
-        <div style={{ height: 8, background: '#e2e8f0', borderRadius: 999, overflow: 'hidden' }}>
-          <div style={{ width: `${(dijawabCount / soal.length)*100}%`, height: '100%', background: '#22c55e', transition: '.3s' }} />
-        </div>
-        <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>✅ Sudah dijawab: {dijawabCount} / {soal.length}</div>
+    <Layout title="Ujian - CAT Desa">
+      {/* HEADER */}
+      <div className="card" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:14}}>
+        <div><b>{nama}</b> <span className="badge">{user.username}</span><br/><small style={{color:'#64748b'}}>Soal {current+1} dari {soal.length} • Terjawab: {terjawab} • Belum: {soal.length - terjawab}</small></div>
+        <div style={{fontSize:26,fontWeight:900,color:'#dc2626'}}>⏰ {String(menit).padStart(2,'0')}:{String(detik).padStart(2,'0')}</div>
+        <button className="btn btn-ghost" onClick={masukFullscreen}>⛶ Full Screen</button>
       </div>
 
-      {/* PETA SOAL */}
-      {showPeta && (
-        <div style={{ padding: 16, background: 'white', margin: 16, borderRadius: 20 }}>
-          <h4 style={{ marginBottom: 12 }}>🗺️ Peta Soal - Klik untuk loncat</h4>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {soal.map((item, i) => (
-              <button key={item.id} className={`nomor ${jawaban[item.id] ? 'dijawab' : ''} ${i === current ? 'aktif' : ''}`} onClick={() => { setCurrent(i); setShowPeta(false); window.scrollTo(0,0) }}>{i+1}</button>
-            ))}
-          </div>
-          <button className="btn-ghost" style={{ marginTop: 14 }} onClick={() => setShowPeta(false)}>Tutup Peta</button>
-        </div>
-      )}
+      {pelanggaran > 0 && <div className="card" style={{background:'#fef3c7',borderColor:'#f59e0b',marginBottom:14,textAlign:'center'}}>⚠️ Pelanggaran: {pelanggaran}/3 — 3x = Diskualifikasi Otomatis</div>}
 
-      {/* SOAL */}
-      <div style={{ padding: 16 }}>
+      {/* LAYOUT - LAPTOP: 2 KOLOM, HP: 1 KOLOM */}
+      <div className="exam-layout">
+        {/* KIRI: SOAL */}
         <div className="card">
-          <span className="badge" style={{ background: '#eff6ff', color: '#2563eb' }}>{s.kategori || 'Soal'}</span>
-          <h3 style={{ fontSize: 17, lineHeight: 1.5, margin: '12px 0 16px' }}>{s.pertanyaan}</h3>
-          {['A','B','C','D','E'].map(huruf => {
-            const isi = s['opsi_' + huruf.toLowerCase()] || s['pilihan_' + huruf.toLowerCase()] || s[huruf]
-            if (!isi) return null
+          <div style={{display:'flex',justifyContent:'space-between'}}><b>Soal No. {current+1}</b><span className="badge">{s.kategori || 'Umum'}</span></div>
+          <p style={{fontSize:17,lineHeight:1.6}}>{s.pertanyaan}</p>
+
+          {/* PILIHAN - PAKAI opsi_a (BUKAN pilihan_a) */}
+          {['A','B','C','D'].map(huruf=>{
+            const key = `opsi_${huruf.toLowerCase()}`
+            if(!s[key]) return null
+            const aktif = jawaban[s.id] === huruf
             return (
-              <button key={huruf} className={`opsi ${jawaban[s.id] === huruf ? 'active' : ''}`} onClick={() => pilihJawaban(huruf)}>
-                <span className="huruf">{huruf}</span><span>{isi}</span>
-              </button>
+              <label key={huruf} onClick={()=>pilihJawaban(s.id,huruf)} style={{display:'flex',gap:10,padding:13,border:'1px solid #e2e8f0',borderRadius:12,marginBottom:8,cursor:'pointer',background: aktif ? '#dbeafe':'#fff',borderColor: aktif ? '#4f46e5':'#e2e8f0'}}>
+                <input type="radio" name={`soal-${s.id}`} checked={aktif} readOnly />
+                <span><b>{huruf}.</b> {s[key]}</span>
+              </label>
             )
           })}
+          {/* Opsi E kalau ada */}
+          {s.opsi_e && (
+            <label onClick={()=>pilihJawaban(s.id,'E')} style={{display:'flex',gap:10,padding:13,border:'1px solid #e2e8f0',borderRadius:12,marginBottom:8,cursor:'pointer',background: jawaban[s.id]==='E' ? '#dbeafe':'#fff'}}>
+              <input type="radio" name={`soal-${s.id}`} checked={jawaban[s.id]==='E'} readOnly /><span><b>E.</b> {s.opsi_e}</span>
+            </label>
+          )}
+
+          <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:18}}>
+            <button className="btn btn-ghost" disabled={current===0} onClick={()=>setCurrent(current-1)}>← Sebelumnya</button>
+            {current < soal.length - 1
+              ? <button className="btn" onClick={()=>setCurrent(current+1)}>Berikutnya →</button>
+              : <button className="btn btn-green" onClick={()=>handleSelesai(false)}>✅ SELESAI & KIRIM</button>}
+          </div>
+        </div>
+
+        {/* KANAN: NAVIGASI NOMOR */}
+        <div className="card" style={{height:'fit-content'}}>
+          <b>Navigasi Soal</b>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:6,margin:'12px 0'}}>
+            {soal.map((item,i)=>(
+              <button key={item.id} onClick={()=>setCurrent(i)} style={{padding:'9px 0',borderRadius:8,border:'1px solid #e2e8f0',cursor:'pointer',background: i===current ? '#4f46e5' : jawaban[item.id] ? '#dcfce7' : '#fff',color: i===current ? '#fff':'#0f172a',fontWeight:700}}>{i+1}</button>
+            ))}
+          </div>
+          <button className="btn btn-green" style={{width:'100%'}} onClick={()=>handleSelesai(false)}>SELESAI & KIRIM</button>
+          <p style={{fontSize:12,color:'#64748b',lineHeight:1.6}}>🟦 Biru = Sedang dibuka<br/>🟩 Hijau = Sudah dijawab<br/>⬜ Putih = Belum dijawab<br/>Klik nomor untuk lompat soal</p>
         </div>
       </div>
 
-      {/* NAVIGASI BAWAH HP */}
-      <div className="exam-bottom">
-        <button className="btn-ghost" style={{ flex: 1 }} onClick={prev} disabled={current === 0}>← Sebelumnya</button>
-        <button className="btn-ghost" style={{ flex: 1 }} onClick={() => setShowPeta(!showPeta)}>🗺️ Peta</button>
-        {current === soal.length - 1
-          ? <button className="btn-primary" style={{ flex: 1, background: '#22c55e' }} onClick={handleSelesai}>✅ Selesai</button>
-          : <button className="btn-primary" style={{ flex: 1 }} onClick={next}>Lanjut →</button>
+      <style>{`
+        .exam-layout{display:block}
+        @media(min-width:1024px){
+          .exam-layout{display:grid;grid-template-columns:1fr 300px;gap:14px;align-items:start}
         }
-      </div>
-    </div>
+      `}</style>
+    </Layout>
   )
 }

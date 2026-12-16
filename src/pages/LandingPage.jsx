@@ -64,7 +64,7 @@ export default function LandingPage() {
           <h2 style={{ margin: '18px 0 6px', fontSize: 22 }}>Selamat Datang di<br />CAT Desa 👋</h2>
           <p style={{ fontSize: 13, opacity: 0.9 }}>Siap menguji kemampuanmu? Pastikan NIK & token dari panitia sudah siap.</p>
           <div style={{ background: '#fff', color: '#0f172a', borderRadius: 16, padding: 16, marginTop: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Contoh Tampilan Nilai</span><span style={{ background: '#dcfce7', color: '#16a34a', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>Lulus</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Contoh Tampilan Nilai</span><span style={{ background: '#fef3c7', color: '#b45309', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>🏆 Ranking #1</span></div>
             <div style={{ fontSize: 32, fontWeight: 900, margin: '8px 0 2px' }}>85 <span style={{ fontSize: 14, color: '#64748b' }}>/ 100</span></div>
             <div style={{ height: 10, background: '#e2e8f0', borderRadius: 20 }}><div style={{ width: '85%', height: '100%', background: '#16a34a', borderRadius: 20 }} /></div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginTop: 6 }}><span>Benar: 85 soal</span><span>Waktu: 98 menit</span></div>

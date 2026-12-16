@@ -1,4 +1,3 @@
-import LandingLogin from './pages/LandingLogin'
 import LandingPage from './pages/LandingPage'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useEffect } from 'react'

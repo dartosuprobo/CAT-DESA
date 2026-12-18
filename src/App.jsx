@@ -18,6 +18,22 @@ function RequireRole({ role, children }) {
   }
   return children
 }
+// ===== DEVICE ID - 1 TOKEN = 1 DEVICE =====
+function getDeviceId() {
+  let id = localStorage.getItem('cat_device_id')
+  if (!id) {
+    const fp = [navigator.userAgent || '', screen.width + 'x' + screen.height, navigator.language || '', new Date().getTimezoneOffset()].join('|')
+    let h = 0; for (let i = 0; i < fp.length; i++) { h = ((h << 5) - h + fp.charCodeAt(i)) | 0 }
+    id = 'DEV-' + Math.abs(h).toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase()
+    localStorage.setItem('cat_device_id', id)
+  }
+  return id
+}
+function buatKodeToken(nama) {
+  const bersih = (nama || 'PESERTA').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'PESERTA'
+  const acak = Math.random().toString(36).slice(2, 6).toUpperCase()
+  return bersih + '-' + acak
+}
 const input = { width: '100%', padding: 12, border: '1px solid #e2e8f0', borderRadius: 12, margin: '4px 0 0', boxSizing: 'border-box', fontSize: 14, background: '#f8fafc' }
 const label = { fontSize: 11, fontWeight: 800, color: '#475569', letterSpacing: 0.5 }
 const cardWhite = { background: '#fff', padding: 18, borderRadius: 20, boxShadow: '0 4px 20px rgba(15,23,42,0.05)' }
@@ -41,14 +57,27 @@ function downloadCSV(filename, rows) {
   const blob = new Blob([header + '\n' + body], { type: 'text/csv' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click()
 }
+async function getGelombangAktif() {
+  const { data } = await supabase.from('gelombang').select('*').order('id', { ascending: false }).limit(1).maybeSingle()
+  return data
+}
+function isGelombangBuka(g) {
+  if (!g) return false
+  if (g.status === 'berjalan') return true
+  if (g.status === 'selesai') return false
+  if (g.jadwal_mulai && g.jadwal_selesai) {
+    const now = new Date(); const mulai = new Date(g.jadwal_mulai); const selesai = new Date(g.jadwal_selesai)
+    return now >= mulai && now <= selesai
+  }
+  return false
+}
 
 function LayoutDark({ menus, children, user, activePath, title, subtitle, hideNav }) {
   const nav = useNavigate(); const loc = useLocation()
   const isActive = (p) => loc.pathname === p || activePath === p
   const klikMenu = (path) => {
-    // KONFIRMASI KALAU LAGI UJIAN MAU PINDAH MENU - biar tidak ke-klik tidak sengaja, tapi jawaban tetap tersimpan
     if (loc.pathname === '/ujian' && path !== '/ujian') {
-      if (!confirm('Kamu lagi ujian. Yakin mau keluar dari halaman ujian?\nJawabanmu sudah tersimpan otomatis, kamu bisa lanjut lagi nanti dengan token yang sama.')) return
+      if (!confirm('Kamu lagi ujian. Yakin mau keluar?\nJawabanmu sudah tersimpan otomatis, timer tetap jalan. Kamu bisa lanjut lagi.')) return
     }
     nav(path)
   }
@@ -61,14 +90,14 @@ function LayoutDark({ menus, children, user, activePath, title, subtitle, hideNa
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {menus.map((m) => <button key={m.path + m.label} onClick={() => klikMenu(m.path)} style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: 0, background: isActive(m.path) ? '#2563eb' : 'transparent', color: '#fff', fontWeight: isActive(m.path) ? 700 : 500, cursor: 'pointer', fontSize: 13, display: 'flex', gap: 10 }}>{m.icon} {m.label}</button>)}
-          <button onClick={() => { if (loc.pathname === '/ujian') { if (!confirm('Kamu lagi ujian. Yakin mau logout? Jawabanmu sudah tersimpan, tapi token akan hangus.')) return } doLogout() }} style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: 0, background: 'transparent', color: '#fca5a5', cursor: 'pointer', fontSize: 13, display: 'flex', gap: 10 }}>🚪 Logout</button>
+          <button onClick={() => { if (loc.pathname === '/ujian') { if (!confirm('Kamu lagi ujian. Yakin mau logout? Timer tetap jalan, jawaban tersimpan.')) return } doLogout() }} style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: 0, background: 'transparent', color: '#fca5a5', cursor: 'pointer', fontSize: 13, display: 'flex', gap: 10 }}>🚪 Logout</button>
         </div>
         <div style={{ marginTop: 'auto', background: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 16 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><div style={{ width: 40, height: 40, background: '#f59e0b', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>👤</div><div><div style={{ fontSize: 13, fontWeight: 700 }}>{user?.nama}</div><div style={{ fontSize: 10, color: '#94a3b8' }}>{user?.role} • {user?.username}</div></div></div>
         </div>
       </aside>
       <div style={{ flex: 1, minWidth: 0, paddingBottom: hideNav ? 20 : 100 }}>
-        <div className="header-mobile" style={{ background: '#fff', padding: '12px 16px', display: 'none', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 20 }}><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ fontSize: 22 }}>🎓</span><b style={{ fontSize: 13 }}>{title}</b></div><button onClick={() => { if (loc.pathname === '/ujian') { if (!confirm('Lagi ujian, yakin keluar?')) return } doLogout() }} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Keluar</button></div>
+        <div className="header-mobile" style={{ background: '#fff', padding: '12px 16px', display: 'none', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 20 }}><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ fontSize: 22 }}>🎓</span><b style={{ fontSize: 13 }}>{title}</b></div><button onClick={() => { if (loc.pathname === '/ujian') { if (!confirm('Lagi ujian, yakin keluar? Timer tetap jalan.')) return } doLogout() }} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Keluar</button></div>
         <div style={{ maxWidth: 1250, margin: '0 auto', padding: '16px 16px 0' }}>{children}</div>
       </div>
       {!hideNav && <nav className="bottom-nav" style={{ display: 'none', position: 'fixed', bottom: 12, left: 12, right: 12, background: '#0f172a', borderRadius: 24, padding: '8px', zIndex: 30, justifyContent: 'space-around', gap: 4 }}>
@@ -80,13 +109,14 @@ function LayoutDark({ menus, children, user, activePath, title, subtitle, hideNa
 }
 
 function AdminDashboard() {
-  const [users, setUsers] = useState([]); const [hasil, setHasil] = useState([]); const [soal, setSoal] = useState([]); const [pendaftar, setPendaftar] = useState([]); const [tokens, setTokens] = useState([])
+  const [users, setUsers] = useState([]); const [hasil, setHasil] = useState([]); const [soal, setSoal] = useState([]); const [pendaftar, setPendaftar] = useState([]); const [tokens, setTokens] = useState([]); const [gel, setGel] = useState(null)
   useEffect(() => {
     supabase.from('users').select('*').then(({ data }) => setUsers(data || []))
     supabase.from('hasil_ujian').select('*').order('created_at', { ascending: false }).then(({ data }) => setHasil(data || []))
     supabase.from('soal').select('*').then(({ data }) => setSoal((data || []).map(normSoal)))
     supabase.from('pendaftaran_peserta').select('*').order('created_at', { ascending: false }).then(({ data }) => setPendaftar(data || []))
     supabase.from('tokens').select('*').then(({ data }) => setTokens(data || []))
+    getGelombangAktif().then(setGel)
   }, [])
   const pesertaUser = users.filter((u) => (u.role || 'peserta') === 'peserta')
   const totalPeserta = Math.max(pesertaUser.length, pendaftar.length)
@@ -95,23 +125,23 @@ function AdminDashboard() {
   const avg = hasil.length ? Math.round(hasil.reduce((a, b) => a + b.nilai, 0) / hasil.length) : 0
   const nilaiTertinggi = hasil.length ? Math.max(...hasil.map((h) => h.nilai)) : 0
   const nilaiTerendah = hasil.length ? Math.min(...hasil.map((h) => h.nilai)) : 0
-  const tokenAktif = tokens.find((t) => t.aktif)
   const ranking = useMemo(() => [...hasil].sort((a, b) => b.nilai - a.nilai), [hasil])
   const top = ranking.slice(0, 5)
+  const lagiUjian = Math.max(0, tokens.filter((t) => t.device_id && !t.dipakai).length)
   return (
     <div>
-      <div><h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>OVERVIEW <span style={{ fontSize: 11, fontWeight: 500, color: '#64748b' }}>• Ranking Nilai Tertinggi • Data Real</span></h2><p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0' }}>Pendaftar: <b>{pendaftar.length}</b> • User Peserta: <b>{pesertaUser.length}</b> • Soal: <b>{soal.length}</b> • Token Aktif: <b>{tokenAktif ? tokenAktif.kode : 'Belum ada'}</b> • Sistem: <b>Cari Nilai Tertinggi</b></p></div>
+      <div><h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>OVERVIEW <span style={{ fontSize: 11, fontWeight: 500, color: '#64748b' }}>• Token Per Peserta • 1 Device</span></h2><p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0' }}>Pendaftar: <b>{pendaftar.length}</b> • Soal: <b>{soal.length}</b> • Gelombang: <b>{gel?.nama || '—'} • {gel?.status || '—'}</b> • {gel?.status === 'berjalan' ? '🟢 UJIAN BERJALAN' : gel?.status === 'selesai' ? '⚫ SELESAI' : '🟡 BELUM MULAI'}</p></div>
       <div className="grid-5" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginTop: 14 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>TOTAL PENDAFTAR</span><div style={{ fontSize: 28, fontWeight: 900 }}>{pendaftar.length}</div><div style={{ fontSize: 11 }}>Form Pendaftaran</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>SUDAH UJIAN</span><div style={{ fontSize: 28, fontWeight: 900 }}>{sudahUjian}</div><div style={{ fontSize: 11 }}>Belum: {belumUjian} orang</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>TOTAL PENDAFTAR</span><div style={{ fontSize: 28, fontWeight: 900 }}>{pendaftar.length}</div><div style={{ fontSize: 11 }}>Bisa 1000+ orang</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>LAGI UJIAN</span><div style={{ fontSize: 28, fontWeight: 900 }}>{lagiUjian}</div><div style={{ fontSize: 11 }}>Device sudah terkunci</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>SUDAH SELESAI</span><div style={{ fontSize: 28, fontWeight: 900 }}>{sudahUjian}</div><div style={{ fontSize: 11 }}>Belum: {belumUjian} orang</div></div>
         <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>🏆 NILAI TERTINGGI</span><div style={{ fontSize: 28, fontWeight: 900 }}>{nilaiTertinggi}</div><div style={{ fontSize: 11 }}>{ranking[0]?.nama || 'Belum ada'}</div></div>
         <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>RATA-RATA NILAI</span><div style={{ fontSize: 28, fontWeight: 900 }}>{avg}</div><div style={{ fontSize: 11 }}>Dari {hasil.length} ujian</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#06b6d4,#2563eb)', color: '#fff', padding: 16, borderRadius: 20 }}><span style={{ fontSize: 11 }}>NILAI TERENDAH</span><div style={{ fontSize: 28, fontWeight: 900 }}>{nilaiTerendah}</div><div style={{ fontSize: 11 }}>Selisih: {nilaiTertinggi - nilaiTerendah}</div></div>
       </div>
       <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 320px', gap: 12, marginTop: 12 }}>
-        <div style={cardWhite}><b>🏆 RANKING NILAI TERTINGGI</b><p style={{ fontSize: 11, color: '#64748b' }}>Urut dari nilai paling tinggi ke rendah</p>{ranking.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada hasil ujian.</p> : ranking.slice(0, 5).map((h, i) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span><b>#{i + 1} {i === 0 ? '🏆' : i === 1 ? '🥈' : i === 2 ? '🥉' : ''}</b> {h.nama}<br /><span style={{ fontSize: 11, color: '#64748b' }}>{h.username} • {h.benar}/{h.total_soal} benar</span></span><b style={{ fontSize: 18, color: i === 0 ? '#f59e0b' : '#0f172a' }}>{h.nilai}</b></div>)}</div>
-        <div style={cardWhite}><b>PENDAFTAR TERBARU</b><p style={{ fontSize: 11, color: '#64748b' }}>Dari form Pendaftaran Peserta</p>{pendaftar.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada pendaftar.</p> : pendaftar.slice(0, 5).map((p) => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span><b>{p.nama}</b><br /><span style={{ fontSize: 11, color: '#64748b' }}>{p.lowongan} • {p.desa}, {p.kecamatan}</span></span><span style={{ fontSize: 11, background: '#eef2ff', padding: '4px 8px', borderRadius: 20 }}>{p.pendidikan_terakhir}</span></div>)}</div>
-        <div style={cardWhite}><b>TOP PERFORMING</b>{top.length === 0 ? <p style={{ fontSize: 12, color: '#64748b' }}>Belum ada hasil.</p> : top.map((h, i) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 12 }}><span>{i + 1}. {i === 0 ? '🏆' : '👤'} {h.nama}</span><b>{h.nilai}</b></div>)}<div style={{ background: 'linear-gradient(135deg,#fef3c7,#dbeafe)', padding: 12, borderRadius: 14, marginTop: 10, fontSize: 12 }}><b>🎯 Token Aktif Saat Ini</b><div style={{ fontSize: 16, fontWeight: 900, letterSpacing: 1 }}>{tokenAktif ? tokenAktif.kode : '—'}</div><div style={{ fontSize: 11, color: '#64748b' }}>{tokenAktif ? tokenAktif.nama_gelombang : 'Buat token di menu Kelola Token'}</div></div></div>
+        <div style={cardWhite}><b>🏆 RANKING NILAI TERTINGGI</b>{ranking.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada hasil ujian.</p> : ranking.slice(0, 5).map((h, i) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span><b>#{i + 1} {i === 0 ? '🏆' : i === 1 ? '🥈' : i === 2 ? '🥉' : ''}</b> {h.nama}<br /><span style={{ fontSize: 11, color: '#64748b' }}>{h.username} • {h.benar}/{h.total_soal} benar</span></span><b style={{ fontSize: 18, color: i === 0 ? '#f59e0b' : '#0f172a' }}>{h.nilai}</b></div>)}</div>
+        <div style={cardWhite}><b>PENDAFTAR TERBARU</b>{pendaftar.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada pendaftar.</p> : pendaftar.slice(0, 5).map((p) => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span><b>{p.nama}</b><br /><span style={{ fontSize: 11, color: '#64748b' }}>{p.lowongan} • {p.desa}, {p.kecamatan}</span></span><span style={{ fontSize: 11, background: '#eef2ff', padding: '4px 8px', borderRadius: 20 }}>{p.pendidikan_terakhir}</span></div>)}</div>
+        <div style={cardWhite}><b>TOP PERFORMING</b>{top.length === 0 ? <p style={{ fontSize: 12, color: '#64748b' }}>Belum ada hasil.</p> : top.map((h, i) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 12 }}><span>{i + 1}. {i === 0 ? '🏆' : '👤'} {h.nama}</span><b>{h.nilai}</b></div>)}<div style={{ background: 'linear-gradient(135deg,#fef3c7,#dbeafe)', padding: 12, borderRadius: 14, marginTop: 10, fontSize: 12 }}><b>🎯 Gelombang Aktif</b><div style={{ fontSize: 14, fontWeight: 900 }}>{gel?.nama || '—'}</div><div style={{ fontSize: 11, color: '#64748b' }}>{gel?.jadwal_mulai ? new Date(gel.jadwal_mulai).toLocaleString('id-ID') : 'Jadwal belum diatur'} → {gel?.jadwal_selesai ? new Date(gel.jadwal_selesai).toLocaleString('id-ID') : '—'}</div></div></div>
       </div>
     </div>
   )
@@ -148,23 +178,17 @@ function PendaftaranPeserta() {
   const simpan = async (e) => { e.preventDefault(); if (!form.nama || !form.nik) return alert('Nama & NIK wajib!'); const { error } = await supabase.from('pendaftaran_peserta').insert([form]); if (error) return alert('Gagal: ' + error.message); alert('Pendaftar ditambah!'); setShowForm(false); load() }
   const hapus = async (id) => { if (!confirm('Hapus pendaftar?')) return; await supabase.from('pendaftaran_peserta').delete().eq('id', id); load() }
   const buatAkun = async (p) => { const { error } = await supabase.from('users').insert([{ username: p.nik, password: p.nik.slice(-6), nama: p.nama, role: 'peserta' }]); if (error) return alert('Gagal: ' + error.message); alert(`Akun dibuat! Login: ${p.nik} / ${p.nik.slice(-6)}`) }
-  const handleImport = (e) => {
-    const file = e.target.files[0]; if (!file) return
-    const reader = new FileReader(); reader.onload = async (ev) => {
-      const lines = ev.target.result.split('\n').filter(Boolean); const header = lines[0].split(',').map((h) => h.trim().toLowerCase())
-      const rows = lines.slice(1).map((line) => { const vals = line.split(',').map((v) => v.trim().replace(/^"|"$/g, '')); const obj = {}; header.forEach((h, i) => obj[h] = vals[i] || ''); return obj })
-      const { error } = await supabase.from('pendaftaran_peserta').insert(rows); if (error) alert('Import gagal: ' + error.message); else { alert(`${rows.length} data berhasil diimport!`); load() }
-    }; reader.readAsText(file)
+  const buatTokenSatu = async (p) => {
+    const { data: cek } = await supabase.from('tokens').select('*').eq('username', p.nik).maybeSingle()
+    if (cek) return alert(`Token ${p.nama} sudah ada: ${cek.kode}`)
+    const kode = buatKodeToken(p.nama)
+    const { error } = await supabase.from('tokens').insert([{ kode, nama_gelombang: 'Gelombang 1', aktif: true, username: p.nik, nama_peserta: p.nama, device_id: null, dipakai: false }])
+    if (error) return alert(error.message)
+    alert(`Token ${p.nama}: ${kode}\nSudah tampil di dashboard dia.`)
   }
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📝 Pendaftaran Peserta</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total: <b>{list.length}</b> • Menampilkan: <b>{filtered.length}</b> • Halaman {page}/{totalPages || 1}</p></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button onClick={() => downloadCSV('pendaftaran.csv', filtered)} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>⬇ Export CSV</button><label style={{ background: '#f59e0b', color: '#fff', padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>⬆ Import CSV<input type="file" accept=".csv" onChange={handleImport} style={{ display: 'none' }} /></label><button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Daftar Baru'}</button></div></div>
-      <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 8 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL PENDAFTAR</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>LAKI-LAKI</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((x) => x.jenis_kelamin === 'Laki-laki').length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#ec4899,#f59e0b)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>PEREMPUAN</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((x) => x.jenis_kelamin === 'Perempuan').length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>DESA TERBANYAK</span><div style={{ fontSize: 16, fontWeight: 900 }}>{list[0]?.desa || '—'}</div></div>
-      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📝 Pendaftaran Peserta</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total: <b>{list.length}</b> • Menampilkan: <b>{filtered.length}</b> • Halaman {page}/{totalPages || 1}</p></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button onClick={() => downloadCSV('pendaftaran.csv', filtered)} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>⬇ Export CSV</button><button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '11px 16px', borderRadius: 12, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Daftar Baru'}</button></div></div>
       {showForm && (
         <form onSubmit={simpan} style={{ ...cardWhite, marginTop: 14 }}>
           <h3 style={{ marginTop: 0 }}>Form Pendaftaran Peserta</h3>
@@ -197,8 +221,8 @@ function PendaftaranPeserta() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
           {paged.map((p) => (
             <div key={p.id} style={{ background: '#f8fafc', border: '1px solid #eef2ff', padding: 16, borderRadius: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><div><b style={{ fontSize: 15 }}>{p.nama}</b> <span style={{ fontSize: 11, background: '#eef2ff', padding: '3px 8px', borderRadius: 20 }}>{p.lowongan || '—'}</span><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>NIK: {p.nik} • KK: {p.kk || '—'} • {p.tempat_lahir}, {p.tanggal_lahir} • {p.jenis_kelamin} • {p.agama} • {p.status_perkawinan} • {p.pendidikan_terakhir}</div><div style={{ fontSize: 12, color: '#64748b' }}>📱 {p.no_hp || '—'} • ✉️ {p.email || '—'} • 📍 {p.dusun ? 'Dusun ' + p.dusun + ', ' : ''}Desa {p.desa}, Kec. {p.kecamatan}, Kab. {p.kabupaten}, {p.provinsi} • {p.alamat_lengkap}</div></div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}><button onClick={() => buatAkun(p)} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>+ Buat Akun</button><button onClick={() => hapus(p.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Hapus</button></div></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><div><b style={{ fontSize: 15 }}>{p.nama}</b> <span style={{ fontSize: 11, background: '#eef2ff', padding: '3px 8px', borderRadius: 20 }}>{p.lowongan || '—'}</span><div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>NIK: {p.nik} • {p.jenis_kelamin} • {p.pendidikan_terakhir}</div><div style={{ fontSize: 12, color: '#64748b' }}>📱 {p.no_hp || '—'} • 📍 Desa {p.desa}, Kec. {p.kecamatan}</div></div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap' }}><button onClick={() => buatAkun(p)} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>+ Buat Akun</button><button onClick={() => buatTokenSatu(p)} style={{ background: '#f59e0b', color: '#fff', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>🔑 Buat Token</button><button onClick={() => hapus(p.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Hapus</button></div></div>
             </div>
           ))}
           {paged.length === 0 && <p style={{ fontSize: 13, color: '#64748b' }}>Tidak ada data sesuai filter.</p>}
@@ -220,13 +244,8 @@ function KelolaUser() {
   return (
     <div>
       <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>👥 Kelola User & Akun Login</h2>
-      <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 12 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL USER</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>PESERTA</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((x) => x.role === 'peserta').length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>PANITIA + ADMIN</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((x) => x.role !== 'peserta').length}</div></div>
-      </div>
       <form onSubmit={tambah} style={{ ...cardWhite, marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px' }} className="grid-form"><div><div style={label}>NAMA</div><input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} style={input} /></div><div><div style={label}>USERNAME / NIK</div><input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} style={input} /></div><div><div style={label}>PASSWORD</div><input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} style={input} /></div><div><div style={label}>ROLE</div><select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} style={input}><option value="peserta">Peserta</option><option value="panitia">Panitia</option><option value="admin">Admin</option></select></div><button style={{ gridColumn: 'span 2', background: '#2563eb', color: '#fff', border: 0, padding: 13, borderRadius: 14, fontWeight: 800 }}>+ Tambah User</button></form>
-      <div style={{ ...cardWhite, marginTop: 12 }}><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="🔍 Cari nama / username..." style={{ padding: '10px 14px', borderRadius: 20, border: '1px solid #e2e8f0', width: '100%', boxSizing: 'border-box' }} /><div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>{paged.map((p) => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: 14, borderRadius: 14, flexWrap: 'wrap', gap: 8 }}><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><div style={{ width: 40, height: 40, background: p.role === 'admin' ? '#0f172a' : p.role === 'panitia' ? '#fef3c7' : '#dcfce7', color: p.role === 'admin' ? '#fff' : '#333', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>{p.nama?.[0] || '?'}</div><div><b>{p.nama}</b><div style={{ fontSize: 12, color: '#64748b' }}>{p.username} • Password: {p.password}</div></div></div><div style={{ display: 'flex', gap: 6 }}><span style={{ background: '#eef2ff', padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>{p.role}</span><button onClick={() => hapus(p.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Hapus</button></div></div>)}</div><Pagination page={page} totalPages={totalPages} onPage={setPage} /></div>
+      <div style={{ ...cardWhite, marginTop: 12 }}><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="🔍 Cari nama / username..." style={{ padding: '10px 14px', borderRadius: 20, border: '1px solid #e2e8f0', width: '100%', boxSizing: 'border-box' }} /><div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>{paged.map((p) => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: 14, borderRadius: 14, flexWrap: 'wrap', gap: 8 }}><div><b>{p.nama}</b><div style={{ fontSize: 12, color: '#64748b' }}>{p.username} • Password: {p.password}</div></div><div style={{ display: 'flex', gap: 6 }}><span style={{ background: '#eef2ff', padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>{p.role}</span><button onClick={() => hapus(p.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Hapus</button></div></div>)}</div><Pagination page={page} totalPages={totalPages} onPage={setPage} /></div>
     </div>
   )
 }
@@ -252,7 +271,7 @@ function HasilUjian() {
   const resetFilter = () => { setFilters({ provinsi: '', kabupaten: '', kecamatan: '', desa: '', lowongan: '', sort: 'nilai_desc' }); setSearch(''); setPage(1) }
   return (
     <div>
-      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>🏆 Hasil Ujian — Ranking Nilai Tertinggi</h2><p style={{ fontSize: 12, color: '#64748b' }}>Bukan Lulus / Tidak Lulus, tapi cari nilai paling tinggi. Pemenang = peringkat 1. Ujian 1x per peserta.</p>
+      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>🏆 Hasil Ujian — Ranking Nilai Tertinggi</h2>
       <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 12 }}>
         <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL UJIAN</span><div style={{ fontSize: 26, fontWeight: 900 }}>{hasil.length}</div></div>
         <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>🏆 NILAI TERTINGGI</span><div style={{ fontSize: 26, fontWeight: 900 }}>{nilaiTertinggi}</div><div style={{ fontSize: 11 }}>{filtered[0]?.nama || '—'}</div></div>
@@ -265,8 +284,8 @@ function HasilUjian() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
           {paged.map((h, idx) => { const rank = (page - 1) * perPage + idx + 1; return (
             <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: rank === 1 ? '#fef3c7' : '#f8fafc', border: rank === 1 ? '2px solid #f59e0b' : '1px solid #eef2ff', padding: 14, borderRadius: 14, flexWrap: 'wrap', gap: 8 }}>
-              <div><b>#{rank} {rank === 1 ? '🏆' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : ''} {h.nama}</b><div style={{ fontSize: 12, color: '#64748b' }}>NIK: {h.username} • {h.benar}/{h.total_soal} benar • {h.lowongan || '—'} • {h.desa ? `Desa ${h.desa}, ${h.kecamatan}` : ''} • {new Date(h.created_at).toLocaleString('id-ID')}</div><div style={{ height: 8, background: '#e2e8f0', borderRadius: 20, marginTop: 6, width: 180 }}><div style={{ width: h.nilai + '%', height: '100%', background: rank === 1 ? '#f59e0b' : '#2563eb', borderRadius: 20 }} /></div></div>
-              <div style={{ textAlign: 'right' }}><div style={{ fontSize: 26, fontWeight: 900, color: rank === 1 ? '#f59e0b' : '#0f172a' }}>{h.nilai}</div><span style={{ fontSize: 11, background: '#eef2ff', padding: '4px 10px', borderRadius: 20 }}>Peringkat #{rank}</span><button onClick={async () => { if (!confirm(`Reset ujian ${h.nama}? Nilai ${h.nilai} akan dihapus, dia bisa ujian lagi.`)) return; await supabase.from('hasil_ujian').delete().eq('id', h.id); alert('Berhasil di-reset! Peserta bisa ujian lagi.'); window.location.reload() }} style={{ display: 'block', marginTop: 6, marginLeft: 'auto', background: '#fee2e2', color: '#dc2626', border: 0, padding: '6px 10px', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}>🔄 Reset Ujian</button></div>
+              <div><b>#{rank} {rank === 1 ? '🏆' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : ''} {h.nama}</b><div style={{ fontSize: 12, color: '#64748b' }}>NIK: {h.username} • {h.benar}/{h.total_soal} benar • {h.lowongan || '—'} • {h.desa ? `Desa ${h.desa}, ${h.kecamatan}` : ''} • {new Date(h.created_at).toLocaleString('id-ID')}</div></div>
+              <div style={{ textAlign: 'right' }}><div style={{ fontSize: 26, fontWeight: 900, color: rank === 1 ? '#f59e0b' : '#0f172a' }}>{h.nilai}</div><button onClick={async () => { if (!confirm(`Reset ujian ${h.nama}? Nilai akan dihapus, dia bisa ujian lagi.`)) return; await supabase.from('hasil_ujian').delete().eq('id', h.id); await supabase.from('tokens').update({ dipakai: false, device_id: null }).eq('username', h.username); alert('Berhasil di-reset!'); window.location.reload() }} style={{ display: 'block', marginTop: 6, marginLeft: 'auto', background: '#fee2e2', color: '#dc2626', border: 0, padding: '6px 10px', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}>🔄 Reset Ujian</button></div>
             </div>
           ) })}
           {paged.length === 0 && <p>Belum ada hasil sesuai filter.</p>}
@@ -277,23 +296,87 @@ function HasilUjian() {
   )
 }
 
+// ===== KELOLA TOKEN PER PESERTA + GELOMBANG GABUNGAN =====
 function KelolaToken() {
-  const [list, setList] = useState([]); const [kode, setKode] = useState(''); const [gelombang, setGelombang] = useState('')
-  const load = () => supabase.from('tokens').select('*').order('id', { ascending: false }).then(({ data }) => setList(data || []))
+  const [list, setList] = useState([]); const [pendaftar, setPendaftar] = useState([]); const [gel, setGel] = useState(null); const [search, setSearch] = useState(''); const [page, setPage] = useState(1)
+  const [gelForm, setGelForm] = useState({ nama: 'Gelombang 1', jadwal_mulai: '', jadwal_selesai: '', durasi_menit: 120 })
+  const load = async () => {
+    const { data } = await supabase.from('tokens').select('*').order('id', { ascending: false }); setList(data || [])
+    const { data: p } = await supabase.from('pendaftaran_peserta').select('*').order('nama'); setPendaftar(p || [])
+    const g = await getGelombangAktif(); setGel(g); if (g) setGelForm({ nama: g.nama, jadwal_mulai: g.jadwal_mulai ? new Date(new Date(g.jadwal_mulai).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '', jadwal_selesai: g.jadwal_selesai ? new Date(new Date(g.jadwal_selesai).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '', durasi_menit: g.durasi_menit || 120 })
+  }
   useEffect(() => { load() }, [])
-  const buat = async (e) => { e.preventDefault(); const { error } = await supabase.from('tokens').insert([{ kode: kode.trim().toUpperCase(), nama_gelombang: gelombang || 'Gelombang', aktif: true }]); if (error) return alert(error.message); alert('Token dibuat!'); setKode(''); setGelombang(''); load() }
-  const toggle = async (t) => { await supabase.from('tokens').update({ aktif: !t.aktif }).eq('id', t.id); load() }
-  const hapus = async (id) => { if (!confirm('Hapus token?')) return; await supabase.from('tokens').delete().eq('id', id); load() }
+  const simpanGelombang = async (e) => { e.preventDefault(); if (!gel) { const { error } = await supabase.from('gelombang').insert([{ nama: gelForm.nama, jadwal_mulai: gelForm.jadwal_mulai ? new Date(gelForm.jadwal_mulai).toISOString() : null, jadwal_selesai: gelForm.jadwal_selesai ? new Date(gelForm.jadwal_selesai).toISOString() : null, durasi_menit: gelForm.durasi_menit, status: 'belum' }]); if (error) return alert(error.message) } else { const { error } = await supabase.from('gelombang').update({ nama: gelForm.nama, jadwal_mulai: gelForm.jadwal_mulai ? new Date(gelForm.jadwal_mulai).toISOString() : null, jadwal_selesai: gelForm.jadwal_selesai ? new Date(gelForm.jadwal_selesai).toISOString() : null, durasi_menit: gelForm.durasi_menit }).eq('id', gel.id); if (error) return alert(error.message) } alert('Jadwal gelombang disimpan!'); load() }
+  const mulaiGelombang = async () => { if (!gel) return alert('Simpan jadwal dulu!'); if (!confirm('MULAI ujian sekarang? Semua token peserta langsung aktif.')) return; await supabase.from('gelombang').update({ status: 'berjalan' }).eq('id', gel.id); alert('✅ UJIAN DIMULAI! Peserta sekarang bisa masuk.'); load() }
+  const tutupGelombang = async () => { if (!gel) return; if (!confirm('TUTUP ujian? Semua peserta yang belum selesai akan dipaksa kumpul.')) return; await supabase.from('gelombang').update({ status: 'selesai' }).eq('id', gel.id); alert('⏹ Ujian ditutup.'); load() }
+  const resetGelombang = async () => { if (!gel) return; if (!confirm('Reset gelombang ke BELUM MULAI?')) return; await supabase.from('gelombang').update({ status: 'belum' }).eq('id', gel.id); load() }
+  const buatSemuaToken = async () => {
+    if (!confirm(`Buat token untuk ${pendaftar.length} pendaftar? Token lama yang sudah ada tidak dibuat ulang.`)) return
+    let baru = 0
+    for (const p of pendaftar) {
+      const { data: cek } = await supabase.from('tokens').select('id').eq('username', p.nik).maybeSingle()
+      if (cek) continue
+      const kode = buatKodeToken(p.nama)
+      const { error } = await supabase.from('tokens').insert([{ kode, nama_gelombang: gelForm.nama || 'Gelombang 1', aktif: true, username: p.nik, nama_peserta: p.nama, device_id: null, dipakai: false }])
+      if (!error) baru++
+    }
+    alert(`Selesai! ${baru} token baru dibuat. Total token: ${list.length + baru}\nToken sudah tampil di dashboard masing-masing peserta.`)
+    load()
+  }
+  const resetDevice = async (t) => { if (!confirm(`Reset device ${t.nama_peserta || t.username}?\nDia bisa login lagi dari HP lain. Tokennya tetap sama: ${t.kode}`)) return; await supabase.from('tokens').update({ device_id: null }).eq('id', t.id); alert('Device di-reset! Peserta bisa login dari HP lain.'); load() }
+  const hapusToken = async (id) => { if (!confirm('Hapus token ini?')) return; await supabase.from('tokens').delete().eq('id', id); load() }
+  const filtered = list.filter((t) => (t.nama_peserta || '').toLowerCase().includes(search.toLowerCase()) || (t.username || '').includes(search) || (t.kode || '').toLowerCase().includes(search.toLowerCase()))
+  const perPage = 15; const totalPages = Math.ceil(filtered.length / perPage); const paged = filtered.slice((page - 1) * perPage, page * perPage)
+  const buka = isGelombangBuka(gel)
   return (
     <div>
-      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>🔑 Kelola Token Ujian</h2><p style={{ fontSize: 12, color: '#64748b' }}>Token dibuat admin, tidak tampil di dashboard peserta.</p>
-      <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 12 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL TOKEN</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOKEN AKTIF</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((t) => t.aktif).length}</div><div style={{ fontSize: 11 }}>{list.find((t) => t.aktif)?.kode || '—'}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>NONAKTIF</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((t) => !t.aktif).length}</div></div>
+      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>🔑 Kelola Token Per Peserta + Gelombang</h2><p style={{ fontSize: 12, color: '#64748b' }}>1 peserta = 1 token = 1 device. Token tampil di dashboard masing-masing. 1 gelombang bisa 1000 peserta.</p>
+      <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 12 }}>
+        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL TOKEN</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div><div style={{ fontSize: 11 }}>Dari {pendaftar.length} pendaftar</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#f59e0b,#f97316)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>LAGI UJIAN (DEVICE TERKUNCI)</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((t) => t.device_id && !t.dipakai).length}</div></div>
+        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>SUDAH DIPAKAI</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.filter((t) => t.dipakai).length}</div></div>
+        <div style={{ background: gel?.status === 'berjalan' ? 'linear-gradient(135deg,#16a34a,#22c55e)' : 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>STATUS GELOMBANG</span><div style={{ fontSize: 18, fontWeight: 900 }}>{gel?.status?.toUpperCase() || '—'}</div><div style={{ fontSize: 11 }}>{buka ? '🟢 PESERTA BISA MASUK' : '🔴 PESERTA BELUM BISA MASUK'}</div></div>
       </div>
-      <form onSubmit={buat} style={{ ...cardWhite, marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10 }} className="grid-form"><div><div style={label}>KODE TOKEN BARU</div><input value={kode} onChange={(e) => setKode(e.target.value)} style={input} placeholder="DESA-G2-2026" /></div><div><div style={label}>NAMA GELOMBANG</div><input value={gelombang} onChange={(e) => setGelombang(e.target.value)} style={input} placeholder="Gelombang 2" /></div><button style={{ background: '#2563eb', color: '#fff', border: 0, borderRadius: 14, padding: '0 20px', fontWeight: 800, marginTop: 16 }}>+ Buat Token</button></form>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>{list.map((t) => <div key={t.id} style={{ ...cardWhite, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div><b style={{ fontSize: 16 }}>{t.kode}</b><div style={{ fontSize: 12, color: '#64748b' }}>{t.nama_gelombang}</div></div><div style={{ display: 'flex', gap: 6 }}><span style={{ background: t.aktif ? '#dcfce7' : '#fee2e2', padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>{t.aktif ? '🟢 Aktif' : '🔴 Nonaktif'}</span><button onClick={() => toggle(t)} style={{ background: '#eef2ff', border: 0, padding: '8px 12px', borderRadius: 10 }}>{t.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button><button onClick={() => hapus(t.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10 }}>Hapus</button></div></div>)}</div>
+
+      {/* GELOMBANG - GABUNGAN JADWAL + TOMBOL */}
+      <form onSubmit={simpanGelombang} style={{ ...cardWhite, marginTop: 12 }}>
+        <b>🎯 Atur Gelombang (Gabungan: Jadwal Otomatis + Tombol Manual)</b>
+        <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 12px' }}>Kalau panitia lupa pencet MULAI, jadwal akan buka otomatis. Kalau panitia pencet MULAI duluan, langsung kebuka walau belum jamnya.</p>
+        <div className="grid-form" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 120px', gap: '4px 12px' }}>
+          <div><div style={label}>NAMA GELOMBANG</div><input value={gelForm.nama} onChange={(e) => setGelForm({ ...gelForm, nama: e.target.value })} style={input} /></div>
+          <div><div style={label}>JADWAL MULAI</div><input type="datetime-local" value={gelForm.jadwal_mulai} onChange={(e) => setGelForm({ ...gelForm, jadwal_mulai: e.target.value })} style={input} /></div>
+          <div><div style={label}>JADWAL SELESAI (TIMER TETAP JALAN)</div><input type="datetime-local" value={gelForm.jadwal_selesai} onChange={(e) => setGelForm({ ...gelForm, jadwal_selesai: e.target.value })} style={input} /></div>
+          <div><div style={label}>DURASI (MENIT)</div><input type="number" value={gelForm.durasi_menit} onChange={(e) => setGelForm({ ...gelForm, durasi_menit: Number(e.target.value) })} style={input} /></div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+          <button style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12, fontWeight: 800 }}>💾 Simpan Jadwal</button>
+          <button type="button" onClick={mulaiGelombang} style={{ background: '#16a34a', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12, fontWeight: 800 }}>▶ MULAI UJIAN SEKARANG</button>
+          <button type="button" onClick={tutupGelombang} style={{ background: '#dc2626', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12, fontWeight: 800 }}>⏹ TUTUP PAKSA</button>
+          <button type="button" onClick={resetGelombang} style={{ background: '#f59e0b', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 12, fontWeight: 800 }}>🔄 Reset ke Belum Mulai</button>
+        </div>
+      </form>
+
+      <div style={{ ...cardWhite, marginTop: 12, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <div><b>Buat Token Untuk Semua Pendaftar</b><div style={{ fontSize: 12, color: '#64748b' }}>Klik sekali, {pendaftar.length} token langsung jadi. Yang sudah punya token tidak dibuat ulang.</div></div>
+        <button onClick={buatSemuaToken} style={{ background: '#f59e0b', color: '#fff', border: 0, padding: '13px 20px', borderRadius: 14, fontWeight: 800 }}>🔑 Buat {pendaftar.length} Token Sekaligus</button>
+      </div>
+
+      <div style={{ ...cardWhite, marginTop: 12 }}>
+        <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="🔍 Cari nama / NIK / kode token..." style={{ padding: '10px 14px', borderRadius: 20, border: '1px solid #e2e8f0', width: '100%', boxSizing: 'border-box' }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+          {paged.map((t) => (
+            <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: 14, borderRadius: 14, flexWrap: 'wrap', gap: 10 }}>
+              <div><b>{t.nama_peserta || '—'}</b> <span style={{ fontSize: 11, background: '#fef3c7', padding: '3px 8px', borderRadius: 20, fontWeight: 800 }}>{t.kode}</span><div style={{ fontSize: 12, color: '#64748b' }}>NIK: {t.username || '—'} • Device: {t.device_id ? '🔒 Terkunci (' + t.device_id.slice(0, 12) + '...)' : '⚪ Belum terkunci'} • {t.dipakai ? '✅ Sudah dipakai' : '⏳ Belum dipakai'}</div></div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {t.device_id && <button onClick={() => resetDevice(t)} style={{ background: '#eef2ff', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>🔓 Reset Device</button>}
+                <button onClick={() => hapusToken(t.id)} style={{ background: '#fee2e2', color: '#dc2626', border: 0, padding: '8px 12px', borderRadius: 10, fontWeight: 700 }}>Hapus</button>
+              </div>
+            </div>
+          ))}
+          {paged.length === 0 && <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada token. Klik Buat Token Sekaligus di atas.</p>}
+        </div>
+        <Pagination page={page} totalPages={totalPages} onPage={setPage} />
+      </div>
     </div>
   )
 }
@@ -309,11 +392,6 @@ function KelolaSoal({ bisaEdit }) {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>📚 Kelola Soal</h2><p style={{ fontSize: 12, color: '#64748b' }}>Total {list.length} soal • Halaman {page}/{totalPages || 1}</p></div>{bisaEdit && <button onClick={() => setShowForm(!showForm)} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 18px', borderRadius: 14, fontWeight: 800 }}>{showForm ? '✕ Tutup' : '+ Buat Soal Baru'}</button>}</div>
-      <div className="grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 12 }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL SOAL</span><div style={{ fontSize: 26, fontWeight: 900 }}>{list.length}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>KATEGORI</span><div style={{ fontSize: 16, fontWeight: 900 }}>{[...new Set(list.map((s) => s.kategori))].join(', ') || '—'}</div></div>
-        <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>KUNCI TERBANYAK</span><div style={{ fontSize: 26, fontWeight: 900 }}>{['A', 'B', 'C', 'D'].sort((a, b) => list.filter((s) => s.kunci_jawaban === b).length - list.filter((s) => s.kunci_jawaban === a).length)[0] || '—'}</div></div>
-      </div>
       {bisaEdit && showForm && <form onSubmit={simpan} style={{ ...cardWhite, marginTop: 12 }}>
         <div><div style={label}>KATEGORI</div><select value={form.kategori} onChange={(e) => setForm({ ...form, kategori: e.target.value })} style={input}><option value="agama">agama</option><option value="TWK">TWK</option><option value="TIU">TIU</option><option value="TKP">TKP</option><option value="Desa">Desa</option><option value="Umum">Umum</option></select></div>
         <div style={{ marginTop: 8 }}><div style={label}>PERTANYAAN</div><textarea value={form.pertanyaan} onChange={(e) => setForm({ ...form, pertanyaan: e.target.value })} style={{ ...input, minHeight: 80 }} placeholder="Tulis soal..." /></div>
@@ -325,34 +403,62 @@ function KelolaSoal({ bisaEdit }) {
   )
 }
 
+// ===== DASHBOARD PESERTA - TOKEN SENDIRI TAMPIL DI SINI =====
 function DashboardPeserta() {
   const user = getUser(); const nav = useNavigate()
-  const [nik, setNik] = useState(user?.username || ''); const [token, setToken] = useState(''); const [loading, setLoading] = useState(false); const [hasil, setHasil] = useState([]); const [showToken, setShowToken] = useState(false); const [allHasil, setAllHasil] = useState([])
-  // PERBAIKAN: JANGAN HAPUS TOKEN DI SINI. Token cuma dihapus kalau ujian sudah selesai. Jadi klik sidebar / refresh tidak bikin ngulang.
+  const [hasil, setHasil] = useState([]); const [allHasil, setAllHasil] = useState([]); const [tokenSaya, setTokenSaya] = useState(null); const [gel, setGel] = useState(null); const [loadingToken, setLoadingToken] = useState(true)
   useEffect(() => {
     supabase.from('hasil_ujian').select('*').eq('username', user?.username).order('created_at', { ascending: false }).then(({ data }) => setHasil(data || []))
     supabase.from('hasil_ujian').select('*').order('nilai', { ascending: false }).then(({ data }) => setAllHasil(data || []))
+    supabase.from('tokens').select('*').eq('username', user?.username).maybeSingle().then(({ data }) => { setTokenSaya(data); setLoadingToken(false) })
+    getGelombangAktif().then(setGel)
   }, [])
   if (!user) return <Navigate to="/login" replace />
   const nilaiTerakhir = hasil[0]?.nilai || 0
   const rankingSaya = allHasil.findIndex((h) => h.username === user.username) + 1
   const sudahUjian = hasil.length > 0
-  // Kalau masih ada token tersimpan (lagi ujian tapi ke dashboard), tampilkan tombol Lanjut Ujian
   const adaTokenTersimpan = !!localStorage.getItem('cat_token')
-  const masukUjian = async (e) => {
-    e.preventDefault()
-    if (sudahUjian) { alert(`⚠️ Kamu sudah pernah ujian!\nNilai kamu: ${nilaiTerakhir}\nUjian hanya 1x. Hubungi panitia kalau mau reset.`); return }
-    setLoading(true); if (!nik || !token) { alert('NIK dan Token harus diisi!'); setLoading(false); return }
-    const { data, error } = await supabase.from('tokens').select('*').eq('kode', token.trim().toUpperCase()).eq('aktif', true).maybeSingle()
-    if (error || !data) { alert('⛔ Token salah / tidak aktif!\nToken hanya dibagikan panitia saat ujian dimulai.'); setLoading(false); return }
-    localStorage.setItem('cat_nik', nik); localStorage.setItem('cat_token', token.trim().toUpperCase()); localStorage.setItem('cat_token_time', Date.now().toString()); nav('/ujian')
+  const gelombangBuka = isGelombangBuka(gel)
+  const masukUjian = () => {
+    if (sudahUjian) { alert(`⚠️ Kamu sudah pernah ujian!\nNilai kamu: ${nilaiTerakhir}`); return }
+    if (!tokenSaya) { alert('⛔ Token kamu belum dibuat panitia!\nTunggu panitia buat token, atau hubungi panitia.'); return }
+    if (!gelombangBuka) {
+      if (gel?.status === 'selesai') return alert('⏹ Ujian sudah ditutup panitia.')
+      return alert(`⏳ Ujian Belum Dibuka!\nGelombang: ${gel?.nama || '—'}\nJadwal: ${gel?.jadwal_mulai ? new Date(gel.jadwal_mulai).toLocaleString('id-ID') : 'Menunggu panitia pencet MULAI'}\nTunggu panitia memulai ujian.`)
+    }
+    // Token sudah milik sendiri, tidak perlu ketik manual. Simpan ke localStorage untuk cek di /ujian
+    localStorage.setItem('cat_nik', user.username); localStorage.setItem('cat_token', tokenSaya.kode); localStorage.setItem('cat_token_time', Date.now().toString()); nav('/ujian')
   }
   const menus = [{ path: '/dashboard', icon: '🏠', label: 'Overview' }, { path: '/dashboard', icon: '📝', label: 'Mulai Ujian' }, { path: '/dashboard', icon: '📊', label: 'Hasil Saya' }, { path: '/dashboard', icon: '👤', label: 'Profil Saya' }]
   return (
     <LayoutDark menus={menus} user={user} activePath="/dashboard" title="STUDENT DASHBOARD" subtitle="CAT Desa • Peserta">
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>OVERVIEW</h2><span style={{ background: '#fff', padding: '8px 12px', borderRadius: 12, fontSize: 12 }}>Hi, {user.nama} 👋</span></div>
-      <div style={{ background: '#fef3c7', border: '2px solid #f59e0b', padding: 12, borderRadius: 14, marginTop: 12, fontSize: 13 }}><b>🔑 Ujian Wajib Pakai Token</b><br />Token hanya dibagikan panitia saat ujian dimulai. Tanpa token, tidak bisa mengerjakan soal.</div>
-      {adaTokenTersimpan && !sudahUjian && <div style={{ background: '#dbeafe', border: '2px solid #2563eb', padding: 14, borderRadius: 14, marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div><b>⏸️ Ujianmu Belum Selesai!</b><div style={{ fontSize: 12, color: '#334155' }}>Jawabanmu tersimpan otomatis. Klik Lanjut untuk kembali ke soal terakhir.</div></div><button onClick={() => nav('/ujian')} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 20px', borderRadius: 12, fontWeight: 800, cursor: 'pointer' }}>▶ Lanjut Ujian</button></div>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>OVERVIEW</h2><span style={{ background: '#fff', padding: '8px 12px', borderRadius: 12, fontSize: 12 }}>Hi, {user.nama} 👋 • Device: {getDeviceId().slice(0, 12)}...</span></div>
+
+      {/* TOKEN SAYA - TAMPIL DI DASHBOARD (PILIHAN A) */}
+      <div style={{ background: tokenSaya ? 'linear-gradient(135deg,#0f172a,#312e81)' : '#fef3c7', color: tokenSaya ? '#fff' : '#0f172a', border: tokenSaya ? 'none' : '2px solid #f59e0b', padding: 18, borderRadius: 20, marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 11, letterSpacing: 1, opacity: 0.8 }}>🔑 TOKEN UJIAN KAMU (PRIBADI, JANGAN DIBAGIKAN)</div>
+          {loadingToken ? <div style={{ fontSize: 16, fontWeight: 900, marginTop: 6 }}>Memuat token...</div> : tokenSaya ? (
+            <>
+              <div style={{ fontSize: 28, fontWeight: 900, letterSpacing: 2, marginTop: 4 }}>{tokenSaya.kode}</div>
+              <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>{tokenSaya.dipakai ? '✅ Sudah dipakai ujian' : tokenSaya.device_id ? '🔒 Sudah terkunci ke device ini' : '⚪ Belum terkunci ke device — akan terkunci saat pertama masuk ujian'} • Berlaku hanya untuk NIK {user.username} + 1 device ini</div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 900, marginTop: 6 }}>⏳ Token Belum Dibuat</div>
+              <div style={{ fontSize: 12, color: '#92400e' }}>Panitia belum membuat token untuk kamu. Tunggu / hubungi panitia. Kamu tidak perlu minta token ke peserta lain, karena token orang lain tidak bisa dipakai di NIK kamu.</div>
+            </>
+          )}
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>STATUS GELOMBANG</div>
+          <div style={{ fontSize: 14, fontWeight: 900 }}>{gel?.nama || '—'} • {gel?.status?.toUpperCase() || '—'}</div>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>{gelombangBuka ? '🟢 UJIAN TERBUKA — BISA MASUK' : '🔴 UJIAN BELUM DIBUKA'}</div>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>{gel?.jadwal_mulai ? new Date(gel.jadwal_mulai).toLocaleString('id-ID') : ''} → {gel?.jadwal_selesai ? new Date(gel.jadwal_selesai).toLocaleString('id-ID') : ''}</div>
+        </div>
+      </div>
+
+      {adaTokenTersimpan && !sudahUjian && <div style={{ background: '#dbeafe', border: '2px solid #2563eb', padding: 14, borderRadius: 14, marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div><b>⏸️ Ujianmu Belum Selesai!</b><div style={{ fontSize: 12, color: '#334155' }}>Jawabanmu tersimpan, timer tetap jalan. Klik Lanjut untuk kembali.</div></div><button onClick={masukUjian} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '12px 20px', borderRadius: 12, fontWeight: 800, cursor: 'pointer' }}>▶ Lanjut Ujian</button></div>}
       <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 12 }}>
         <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>TOTAL TESTS</span><div style={{ fontSize: 26, fontWeight: 900 }}>{hasil.length}</div></div>
         <div style={{ background: 'linear-gradient(135deg,#16a34a,#22c55e)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>NILAI TERBAIK SAYA</span><div style={{ fontSize: 26, fontWeight: 900 }}>{hasil.length ? Math.max(...hasil.map((h) => h.nilai)) : 0}</div></div>
@@ -360,58 +466,79 @@ function DashboardPeserta() {
         <div style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: '#fff', padding: 16, borderRadius: 18 }}><span style={{ fontSize: 11 }}>NILAI TERAKHIR</span><div style={{ fontSize: 26, fontWeight: 900 }}>{nilaiTerakhir}</div></div>
       </div>
       <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 12, marginTop: 12 }}>
-        <div style={cardWhite}><b>MY RESULTS</b>{hasil.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada ujian. Klik Start Exam untuk mulai (wajib token).</p> : hasil.map((h) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span>{new Date(h.created_at).toLocaleDateString('id-ID')} • {h.benar}/{h.total_soal} benar</span><b>Nilai: {h.nilai}</b></div>)}
+        <div style={cardWhite}><b>MY RESULTS</b>{hasil.length === 0 ? <p style={{ fontSize: 13, color: '#64748b' }}>Belum ada ujian. Tunggu gelombang dibuka panitia, lalu klik Masuk Ujian.</p> : hasil.map((h) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }}><span>{new Date(h.created_at).toLocaleDateString('id-ID')} • {h.benar}/{h.total_soal} benar</span><b>Nilai: {h.nilai}</b></div>)}
           {sudahUjian ? (
             <div style={{ marginTop: 14, background: '#fef3c7', border: '2px solid #f59e0b', padding: 16, borderRadius: 14, textAlign: 'center' }}>
               <div style={{ fontSize: 22 }}>⚠️</div><b style={{ fontSize: 14 }}>Kamu Sudah Pernah Ujian!</b>
               <p style={{ fontSize: 13, margin: '6px 0' }}>Nilai Terakhir: <b>{nilaiTerakhir}</b> • Benar {hasil[0]?.benar}/{hasil[0]?.total_soal} • Peringkat #{rankingSaya > 0 ? rankingSaya : '-'}</p>
-              <p style={{ fontSize: 12, color: '#92400e', margin: 0 }}>Ujian hanya 1x. Kalau mau ujian ulang, hubungi Panitia / Admin untuk reset nilai kamu.</p>
+              <p style={{ fontSize: 12, color: '#92400e', margin: 0 }}>Ujian hanya 1x. Kalau mau ujian ulang, hubungi Panitia / Admin untuk reset.</p>
             </div>
           ) : adaTokenTersimpan ? (
-            <button onClick={() => nav('/ujian')} style={{ width: '100%', marginTop: 14, background: '#f59e0b', color: '#fff', border: 0, padding: 13, borderRadius: 12, fontWeight: 800 }}>▶ Lanjut Ujian — Soal Terakhir Tersimpan</button>
+            <button onClick={masukUjian} style={{ width: '100%', marginTop: 14, background: '#f59e0b', color: '#fff', border: 0, padding: 13, borderRadius: 12, fontWeight: 800 }}>▶ Lanjut Ujian — Soal Terakhir Tersimpan</button>
           ) : (
-            <button onClick={() => setShowToken(true)} style={{ width: '100%', marginTop: 14, background: '#2563eb', color: '#fff', border: 0, padding: 13, borderRadius: 12, fontWeight: 800 }}>▶ Start New Exam (Wajib Token)</button>
+            <button onClick={masukUjian} style={{ width: '100%', marginTop: 14, background: gelombangBuka ? '#2563eb' : '#94a3b8', color: '#fff', border: 0, padding: 13, borderRadius: 12, fontWeight: 800 }}>{gelombangBuka ? '▶ Masuk Ujian Dengan Token Saya' : '⏳ Menunggu Panitia Membuka Ujian'}</button>
           )}
+          {!gelombangBuka && !sudahUjian && <p style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 8 }}>Token kamu sudah ada di atas, tapi ujian belum dibuka panitia. Tunggu sampai jadwal / panitia pencet MULAI.</p>}
         </div>
         <div style={cardWhite}><b>🏆 RANKING SEMENTARA</b>{allHasil.slice(0, 5).map((h, i) => <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 6px', fontSize: 12, fontWeight: h.username === user.username ? 800 : 400, background: h.username === user.username ? '#fef3c7' : 'transparent', borderRadius: 8 }}><span>#{i + 1} {h.nama} {h.username === user.username ? '(Kamu)' : ''}</span><b>{h.nilai}</b></div>)}</div>
       </div>
-      {showToken && !sudahUjian && <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}><form onSubmit={masukUjian} style={{ background: '#fff', padding: 24, borderRadius: 20, width: '100%', maxWidth: 420 }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>🔑 Masuk Ujian</h3><button type="button" onClick={() => setShowToken(false)}>✕</button></div><p style={{ fontSize: 13, color: '#64748b' }}>Token dari panitia, biar serempak. Tanpa token tidak bisa ujian.</p><label style={{ fontSize: 12, fontWeight: 700 }}>NIK</label><input value={nik} onChange={(e) => setNik(e.target.value)} style={input} /><label style={{ fontSize: 12, fontWeight: 700 }}>TOKEN *</label><input value={token} onChange={(e) => setToken(e.target.value)} style={{ ...input, textTransform: 'uppercase' }} placeholder="Ketik token dari panitia..." /><button disabled={loading} style={{ width: '100%', background: '#2563eb', color: '#fff', border: 0, padding: 12, borderRadius: 12, fontWeight: 800 }}>{loading ? 'Memeriksa Token...' : 'Masuk Ujian →'}</button></form></div>}
     </LayoutDark>
   )
 }
 
+// ===== UJIAN 2 KOLOM + TOKEN PER PESERTA + 1 DEVICE + TIMER TETAP JALAN =====
 function Ujian() {
   const nav = useNavigate(); const user = getUser()
-  const [soal, setSoal] = useState([]); const [loading, setLoading] = useState(true); const [current, setCurrent] = useState(() => { try { return Number(localStorage.getItem('cat_current_' + getUser()?.username) || 0) } catch { return 0 } }); const [jawaban, setJawaban] = useState(() => { try { return JSON.parse(localStorage.getItem('cat_jawaban_' + getUser()?.username) || '{}') } catch { return {} } }); const [sisaDetik, setSisaDetik] = useState(() => { try { const s = localStorage.getItem('cat_sisa_' + getUser()?.username); return s ? Number(s) : 120 * 60 } catch { return 120 * 60 } }); const [selesai, setSelesai] = useState(false); const [nilai, setNilai] = useState(0); const [showConfirm, setShowConfirm] = useState(false)
+  const [soal, setSoal] = useState([]); const [loading, setLoading] = useState(true); const [current, setCurrent] = useState(() => { try { return Number(localStorage.getItem('cat_current_' + getUser()?.username) || 0) } catch { return 0 } }); const [jawaban, setJawaban] = useState(() => { try { return JSON.parse(localStorage.getItem('cat_jawaban_' + getUser()?.username) || '{}') } catch { return {} } }); const [sisaDetik, setSisaDetik] = useState(120 * 60); const [selesai, setSelesai] = useState(false); const [nilai, setNilai] = useState(0); const [showConfirm, setShowConfirm] = useState(false); const [gel, setGel] = useState(null)
   useEffect(() => {
     if (!user) { nav('/login'); return }
     const tokenSimpan = localStorage.getItem('cat_token')
     const nikSimpan = localStorage.getItem('cat_nik')
-    if (!tokenSimpan || !nikSimpan) {
-      alert('⛔ Akses Ditolak!\nKamu harus masuk lewat tombol "Start New Exam" + Token dari panitia.\nTidak bisa langsung buka /ujian.')
-      nav('/dashboard'); return
-    }
-    supabase.from('tokens').select('*').eq('kode', tokenSimpan).eq('aktif', true).maybeSingle().then(({ data: tokenValid, error: tokenErr }) => {
-      if (tokenErr || !tokenValid) {
-        alert('⛔ Token tidak valid / sudah dinonaktifkan panitia!\nSilakan minta token baru ke panitia.')
-        localStorage.removeItem('cat_token'); localStorage.removeItem('cat_nik'); nav('/dashboard'); return
-      }
-      supabase.from('hasil_ujian').select('*').eq('username', user.username).then(({ data }) => {
-        if (data && data.length > 0) {
-          alert(`⚠️ Kamu sudah pernah ujian!\nNilai kamu: ${data[0].nilai}\nUjian hanya 1x. Hubungi panitia kalau mau reset.`)
-          localStorage.removeItem('cat_token'); nav('/dashboard'); return
+    if (!tokenSimpan || !nikSimpan) { alert('⛔ Akses Ditolak!\nMasuk lewat dashboard peserta + token kamu sendiri.'); nav('/dashboard'); return }
+    const deviceId = getDeviceId()
+    // 1. Cek token milik NIK ini, bukan token orang lain
+    supabase.from('tokens').select('*').eq('kode', tokenSimpan).eq('username', user.username).maybeSingle().then(({ data: tokenValid, error: tokenErr }) => {
+      if (tokenErr || !tokenValid) { alert('⛔ Token ini bukan milik kamu!\nToken hanya berlaku untuk NIK pemiliknya. Pakai token yang tampil di dashboard kamu.'); localStorage.removeItem('cat_token'); nav('/dashboard'); return }
+      if (tokenValid.dipakai) { alert('⛔ Token ini sudah dipakai ujian!\nUjian hanya 1x.'); localStorage.removeItem('cat_token'); nav('/dashboard'); return }
+      // 2. Cek gelombang buka? (jadwal otomatis + tombol manual)
+      getGelombangAktif().then((g) => {
+        setGel(g)
+        if (!isGelombangBuka(g)) { alert('⏳ Ujian belum dibuka panitia!\nTunggu panitia pencet MULAI / sampai jadwalnya.'); nav('/dashboard'); return }
+        // 3. Cek device - kunci ke device pertama
+        if (tokenValid.device_id && tokenValid.device_id !== deviceId) {
+          alert(`🔒 Token ini sudah terkunci ke device lain!\nDevice terkunci: ${tokenValid.device_id.slice(0, 12)}...\nDevice kamu sekarang: ${deviceId.slice(0, 12)}...\nHubungi Panitia / Admin untuk Reset Device kalau kamu ganti HP.`)
+          nav('/dashboard'); return
         }
-        supabase.from('soal').select('*').order('id').limit(100).then(({ data: soalData, error }) => {
-          if (error) { alert('Gagal load soal: ' + error.message); nav('/dashboard'); return }
-          if (!soalData || soalData.length === 0) { alert('Soal belum ada. Hubungi admin!'); nav('/dashboard'); return }
-          const soalValid = soalData.map(normSoal).filter((s) => s.pertanyaan && (s.opsi_a || s.opsi_b))
-          if (soalValid.length === 0) { alert('Soal ada tapi opsi kosong. Hubungi admin!'); nav('/dashboard'); return }
-          setSoal(soalValid); setLoading(false)
+        if (!tokenValid.device_id) {
+          // Kunci device sekarang
+          supabase.from('tokens').update({ device_id: deviceId }).eq('id', tokenValid.id).then(() => {})
+        }
+        // 4. Cek sudah pernah ujian?
+        supabase.from('hasil_ujian').select('*').eq('username', user.username).then(({ data }) => {
+          if (data && data.length > 0) { alert(`⚠️ Kamu sudah pernah ujian!\nNilai kamu: ${data[0].nilai}`); localStorage.removeItem('cat_token'); nav('/dashboard'); return }
+          // 5. TIMER TETAP JALAN: pakai jadwal_selesai gelombang sebagai deadline mutlak
+          if (g?.jadwal_selesai) {
+            const sisa = Math.floor((new Date(g.jadwal_selesai).getTime() - Date.now()) / 1000)
+            setSisaDetik(Math.max(0, sisa))
+          } else if (g?.durasi_menit) {
+            // Kalau tidak ada jadwal_selesai, pakai durasi dari pertama kali masuk
+            const mulaiKey = 'cat_mulai_' + user.username
+            let mulai = localStorage.getItem(mulaiKey)
+            if (!mulai) { mulai = Date.now().toString(); localStorage.setItem(mulaiKey, mulai) }
+            const sudahJalan = Math.floor((Date.now() - Number(mulai)) / 1000)
+            setSisaDetik(Math.max(0, (g.durasi_menit * 60) - sudahJalan))
+          }
+          supabase.from('soal').select('*').order('id').limit(100).then(({ data: soalData, error }) => {
+            if (error) { alert('Gagal load soal: ' + error.message); nav('/dashboard'); return }
+            if (!soalData || soalData.length === 0) { alert('Soal belum ada. Hubungi admin!'); nav('/dashboard'); return }
+            const soalValid = soalData.map(normSoal).filter((s) => s.pertanyaan && (s.opsi_a || s.opsi_b))
+            if (soalValid.length === 0) { alert('Soal ada tapi opsi kosong. Hubungi admin!'); nav('/dashboard'); return }
+            setSoal(soalValid); setLoading(false)
+          })
         })
       })
     })
   }, [])
-  // SIMPAN OTOMATIS - INI KUNCINYA BIAR REFRESH TIDAK HILANG
   useEffect(() => {
     if (!loading && soal.length > 0 && user) {
       localStorage.setItem('cat_jawaban_' + user.username, JSON.stringify(jawaban))
@@ -420,12 +547,12 @@ function Ujian() {
     }
   }, [jawaban, current, sisaDetik, loading])
   useEffect(() => { if (loading || selesai) return; if (sisaDetik <= 0) { handleSelesai(); return } const t = setTimeout(() => setSisaDetik(sisaDetik - 1), 1000); return () => clearTimeout(t) }, [sisaDetik, loading, selesai])
-  const handleSelesai = async () => { let benar = 0; soal.forEach((s) => { if (jawaban[s.id] === s.kunci_jawaban) benar++ }); const n = soal.length ? Math.round((benar / soal.length) * 100) : 0; setNilai(n); setSelesai(true); localStorage.removeItem('cat_jawaban_' + user.username); localStorage.removeItem('cat_current_' + user.username); localStorage.removeItem('cat_sisa_' + user.username); localStorage.removeItem('cat_token'); localStorage.removeItem('cat_nik'); await supabase.from('hasil_ujian').insert([{ username: user.username, nama: user.nama, nilai: n, benar, total_soal: soal.length }]) }
+  const handleSelesai = async () => { let benar = 0; soal.forEach((s) => { if (jawaban[s.id] === s.kunci_jawaban) benar++ }); const n = soal.length ? Math.round((benar / soal.length) * 100) : 0; setNilai(n); setSelesai(true); localStorage.removeItem('cat_jawaban_' + user.username); localStorage.removeItem('cat_current_' + user.username); localStorage.removeItem('cat_sisa_' + user.username); localStorage.removeItem('cat_mulai_' + user.username); localStorage.removeItem('cat_token'); localStorage.removeItem('cat_nik'); await supabase.from('tokens').update({ dipakai: true }).eq('kode', localStorage.getItem('cat_token') || '').eq('username', user.username); await supabase.from('tokens').update({ dipakai: true }).eq('username', user.username); await supabase.from('hasil_ujian').insert([{ username: user.username, nama: user.nama, nilai: n, benar, total_soal: soal.length }]) }
   const hapusJawaban = () => { const baru = { ...jawaban }; delete baru[soal[current].id]; setJawaban(baru) }
   const pilihJawaban = (key) => { setJawaban({ ...jawaban, [soal[current].id]: key }) }
   if (!user) return null
-  if (loading) return <div style={{ padding: 40 }}>Memeriksa token & memuat soal... <br /><span style={{ fontSize: 13, color: '#64748b' }}>Kalau kamu tadi sudah jawab, jawabanmu akan dikembalikan otomatis.</span></div>
-  if (selesai) return <div style={{ padding: 40, textAlign: 'center' }}><h1>🎉 Selesai! Nilai Kamu: {nilai}</h1><p>Token sudah hangus, tidak bisa ujian lagi tanpa reset panitia.</p><button onClick={() => nav('/dashboard')} style={{ padding: '12px 20px', background: '#2563eb', color: '#fff', border: 0, borderRadius: 10, marginRight: 8 }}>Lihat Ranking →</button><button onClick={doLogout} style={{ padding: '12px 20px', background: '#ef4444', color: '#fff', border: 0, borderRadius: 10 }}>Keluar</button></div>
+  if (loading) return <div style={{ padding: 40 }}>Memeriksa token + device + gelombang... <br /><span style={{ fontSize: 13, color: '#64748b' }}>Kalau kamu tadi sudah jawab, jawabanmu akan dikembalikan otomatis. Timer tetap jalan.</span></div>
+  if (selesai) return <div style={{ padding: 40, textAlign: 'center' }}><h1>🎉 Selesai! Nilai Kamu: {nilai}</h1><p>Token sudah hangus (1x pakai), tidak bisa dipakai lagi.</p><button onClick={() => nav('/dashboard')} style={{ padding: '12px 20px', background: '#2563eb', color: '#fff', border: 0, borderRadius: 10, marginRight: 8 }}>Lihat Ranking →</button><button onClick={doLogout} style={{ padding: '12px 20px', background: '#ef4444', color: '#fff', border: 0, borderRadius: 10 }}>Keluar</button></div>
   const s = soal[current]; const menit = Math.floor(sisaDetik / 60); const detik = sisaDetik % 60
   const opsi = [{ key: 'A', text: s.opsi_a }, { key: 'B', text: s.opsi_b }, { key: 'C', text: s.opsi_c }, { key: 'D', text: s.opsi_d }, { key: 'E', text: s.opsi_e }].filter(o => o.text && String(o.text).trim() !== '')
   const dijawab = Object.keys(jawaban).length; const belum = soal.length - dijawab
@@ -433,7 +560,7 @@ function Ujian() {
   return (
     <LayoutDark menus={menus} user={user} activePath="/ujian" title="STUDENT DASHBOARD" subtitle="CAT Desa • Peserta" hideNav={true}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, background: '#fff', padding: '14px 18px', borderRadius: 16, boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
-        <div><b style={{ fontSize: 15 }}>📝 Ujian CAT Desa</b><div style={{ fontSize: 12, color: '#64748b' }}>{user.nama} • NIK {user.username} • Token: {localStorage.getItem('cat_token')} • 💾 Tersimpan otomatis</div></div>
+        <div><b style={{ fontSize: 15 }}>📝 Ujian CAT Desa • {gel?.nama || ''}</b><div style={{ fontSize: 12, color: '#64748b' }}>{user.nama} • Token: {localStorage.getItem('cat_token')} • Device Terkunci 🔒 • 💾 Tersimpan otomatis • ⏰ Timer tetap jalan walau HP mati</div></div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <span style={{ background: '#dcfce7', color: '#16a34a', padding: '8px 12px', borderRadius: 20, fontSize: 12, fontWeight: 800 }}>✅ Dijawab: {dijawab}</span>
           <span style={{ background: '#fee2e2', color: '#dc2626', padding: '8px 12px', borderRadius: 20, fontSize: 12, fontWeight: 800 }}>⏳ Belum: {belum}</span>
@@ -441,7 +568,7 @@ function Ujian() {
         </div>
       </div>
       <div style={{ height: 8, background: '#e2e8f0', borderRadius: 20, marginTop: 12, overflow: 'hidden' }}><div style={{ width: `${(dijawab / soal.length) * 100}%`, height: '100%', background: 'linear-gradient(90deg,#2563eb,#16a34a)', transition: 'width 0.3s' }} /></div>
-      <p style={{ fontSize: 12, color: '#64748b', margin: '6px 0 0' }}>Progress: {dijawab}/{soal.length} soal dijawab ({Math.round((dijawab / soal.length) * 100)}%) • Refresh aman, jawaban tidak hilang</p>
+      <p style={{ fontSize: 12, color: '#64748b', margin: '6px 0 0' }}>Progress: {dijawab}/{soal.length} ({Math.round((dijawab / soal.length) * 100)}%) • Refresh aman, jawaban tidak hilang, timer tetap jalan sampai {gel?.jadwal_selesai ? new Date(gel.jadwal_selesai).toLocaleTimeString('id-ID') : 'waktu habis'}</p>
       <div className="grid-ujian" style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 14, marginTop: 12, alignItems: 'start' }}>
         <div style={cardWhite}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ background: '#eef2ff', padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>Soal {current + 1} dari {soal.length} • {s.kategori}</span><span style={{ fontSize: 12, color: jawaban[s.id] ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{jawaban[s.id] ? `✅ Sudah dijawab: ${jawaban[s.id]}` : '⚪ Belum dijawab'}</span></div>
@@ -468,7 +595,7 @@ function Ujian() {
         <div style={{ position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={cardWhite}>
             <b>🧭 Navigasi Soal</b>
-            <p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Klik nomor untuk loncat ke soal itu. Warna = status jawaban.</p>
+            <p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Klik nomor untuk loncat. Hijau = sudah dijawab.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
               {soal.map((item, i) => {
                 const sudah = !!jawaban[item.id]
@@ -486,7 +613,7 @@ function Ujian() {
           </div>
           <div style={{ background: 'linear-gradient(135deg,#fef3c7,#dbeafe)', padding: 14, borderRadius: 16 }}>
             <b style={{ fontSize: 13 }}>💡 Tips</b>
-            <ul style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, paddingLeft: 16, margin: '6px 0 0' }}><li>Jawaban bisa diganti kapan aja sebelum kumpul</li><li>Soal yang ragu, lewati dulu, balik lagi lewat navigasi</li><li>Refresh aman, jawaban tersimpan otomatis</li></ul>
+            <ul style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, paddingLeft: 16, margin: '6px 0 0' }}><li>Jawaban bisa diganti kapan aja sebelum kumpul</li><li>Soal ragu, lewati dulu, balik lagi lewat navigasi</li><li>Refresh aman, jawaban tersimpan, timer tetap jalan</li></ul>
           </div>
         </div>
       </div>

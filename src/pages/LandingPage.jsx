@@ -1,133 +1,132 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { createClient } from '@supabase/supabase-js'
+
+const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
+
+const input = { width: '100%', padding: 13, border: '1px solid #e2e8f0', borderRadius: 12, boxSizing: 'border-box', fontSize: 14, background: '#f8fafc', marginTop: 4 }
+const label = { fontSize: 11, fontWeight: 800, color: '#475569', letterSpacing: 0.5 }
 
 export default function LandingPage() {
   const nav = useNavigate()
-  const [openFaq, setOpenFaq] = useState(0)
-  const [scrolled, setScrolled] = useState(false)
-  useEffect(() => { const h = () => setScrolled(window.scrollY > 10); window.addEventListener('scroll', h); return () => window.removeEventListener('scroll', h) }, [])
+  const [loading, setLoading] = useState(false)
+  const [sukses, setSukses] = useState(null)
+  const [form, setForm] = useState({
+    lowongan: '', nama: '', nik: '', kk: '', tempat_lahir: '', tanggal_lahir: '',
+    jenis_kelamin: 'Laki-laki', agama: 'Islam', status_perkawinan: 'Belum Menikah',
+    pendidikan_terakhir: 'SMA/SMK', provinsi: 'Jawa Timur', kabupaten: 'Gresik',
+    kecamatan: '', desa: '', dusun: '', alamat_lengkap: '', no_hp: '', email: ''
+  })
+  const set = (k, v) => setForm({ ...form, [k]: v })
 
-  const fitur = [
-    { icon: '📝', judul: 'Ujian Online 100 Soal', desc: 'TWK, TIU, TKP & Pengetahuan Desa. 120 menit, timer otomatis, hasil langsung keluar.', warna: '#2563eb' },
-    { icon: '🔑', judul: 'Token Serempak', desc: 'Token dibuat admin, dibagikan saat ujian dimulai. Semua peserta mulai bareng, gak bisa nyontek duluan.', warna: '#16a34a' },
-    { icon: '📊', judul: 'Hasil Real-Time', desc: 'Admin & panitia pantau siapa sudah ujian, nilai, lulus / belum, langsung dari dashboard.', warna: '#7c3aed' },
-    { icon: '📝', judul: 'Pendaftaran Lengkap', desc: 'Form pendaftaran sesuai KTP/KK: NIK, KK, TTL, alamat lengkap sampai dusun.', warna: '#f59e0b' },
-    { icon: '📱', judul: 'Bisa di HP & Laptop', desc: 'Tampilan menyesuaikan. Di HP ada navigasi bawah melayang, di laptop ada sidebar.', warna: '#06b6d4' },
-    { icon: '🛡️', judul: 'Aman & Transparan', desc: 'Soal terkunci, kunci jawaban hanya admin yang tau. Nilai dihitung otomatis, gak bisa diubah manual.', warna: '#ef4444' },
-  ]
-  const langkah = [
-    { no: '1', judul: 'Daftar', desc: 'Panitia daftarkan peserta lewat menu Pendaftaran dengan data KTP/KK.' },
-    { no: '2', judul: 'Dapat Akun', desc: 'Peserta dapat akun login: Username = NIK, Password = 6 digit terakhir NIK.' },
-    { no: '3', judul: 'Tunggu Token', desc: 'Di hari ujian, admin bagikan token gelombang lewat WA / lisan.' },
-    { no: '4', judul: 'Ujian & Lihat Hasil', desc: 'Peserta ketik token, kerjakan 100 soal, nilai langsung muncul.' },
-  ]
-  const faq = [
-    { q: 'Bagaimana cara login peserta?', a: 'Klik tombol Masuk, lalu login pakai Username = NIK kamu, Password = 6 digit terakhir NIK. Kalau belum punya akun, hubungi panitia untuk didaftarkan dulu.' },
-    { q: 'Kapan token dibagikan?', a: 'Token hanya dibagikan panitia / admin saat ujian mau dimulai, biar semua peserta serempak. Token tidak ditampilkan di dashboard sebelum ujian.' },
-    { q: 'Berapa soal & waktunya?', a: '100 soal, 120 menit (2 jam). Timer jalan otomatis. Kalau waktu habis, jawaban otomatis dikumpulkan.' },
-    { q: 'Bisa ujian pakai HP?', a: 'Bisa. Tampilan sudah menyesuaikan HP, ada navigasi bawah melayang. Tapi pastikan sinyal stabil & baterai cukup.' },
-  ]
+  const daftar = async (e) => {
+    e.preventDefault()
+    if (!form.lowongan) return alert('Pilih Lowongan dulu!')
+    if (!form.nama || !form.nik) return alert('Nama & NIK wajib diisi!')
+    if (form.nik.length !== 16) return alert('NIK harus 16 digit!')
+    if (!form.no_hp) return alert('No HP / WA wajib diisi!')
+    if (!form.desa || !form.kecamatan) return alert('Desa & Kecamatan wajib diisi!')
+    setLoading(true)
+
+    // 1. Cek NIK sudah terdaftar belum
+    const { data: cek } = await supabase.from('pendaftaran_peserta').select('id').eq('nik', form.nik).maybeSingle()
+    if (cek) { alert('NIK ini sudah terdaftar! Silakan langsung Login pakai NIK kamu.'); setLoading(false); nav('/login'); return }
+
+    // 2. Simpan ke pendaftaran_peserta
+    const { error } = await supabase.from('pendaftaran_peserta').insert([form])
+    if (error) { alert('Gagal daftar: ' + error.message); setLoading(false); return }
+
+    // 3. Otomatis buatkan akun login, biar langsung bisa ujian
+    const pass = form.nik.slice(-6)
+    await supabase.from('users').insert([{ username: form.nik, password: pass, nama: form.nama, role: 'peserta' }])
+
+    setSukses({ nama: form.nama, nik: form.nik, pass })
+    setLoading(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  if (sukses) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#f2f4ff', fontFamily: "'Inter', system-ui, sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ background: '#fff', maxWidth: 480, width: '100%', padding: 28, borderRadius: 24, textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.08)' }}>
+          <div style={{ fontSize: 52 }}>🎉</div>
+          <h2 style={{ margin: '10px 0 6px' }}>Pendaftaran Berhasil!</h2>
+          <p style={{ fontSize: 14, color: '#64748b' }}>Halo <b>{sukses.nama}</b>, data kamu sudah masuk ke panitia.<br />Akun ujian kamu sudah dibuat otomatis.</p>
+          <div style={{ background: '#eff6ff', border: '2px dashed #2563eb', padding: 16, borderRadius: 14, margin: '16px 0', textAlign: 'left', fontSize: 14 }}>
+            <div>Username / NIK: <b>{sukses.nik}</b></div>
+            <div>Password: <b>{sukses.pass}</b> <span style={{ fontSize: 11, color: '#64748b' }}>(6 digit terakhir NIK)</span></div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Screenshot / catat ini, jangan sampai hilang!</div>
+          </div>
+          <button onClick={() => nav('/login')} style={{ width: '100%', background: '#2563eb', color: '#fff', border: 0, padding: 14, borderRadius: 14, fontWeight: 800, cursor: 'pointer' }}>Login Sekarang →</button>
+          <button onClick={() => setSukses(null)} style={{ width: '100%', background: '#f1f5f9', border: 0, padding: 12, borderRadius: 14, fontWeight: 700, marginTop: 8, cursor: 'pointer' }}>Daftar Peserta Lain</button>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div style={{ fontFamily: "'Inter', system-ui, sans-serif", background: '#f2f4ff', minHeight: '100vh', color: '#0f172a' }}>
-      {/* NAVBAR */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 20, background: scrolled ? 'rgba(255,255,255,0.95)' : '#fff', backdropFilter: 'blur(10px)', boxShadow: scrolled ? '0 2px 16px rgba(0,0,0,0.06)' : 'none' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><div style={{ width: 40, height: 40, background: '#f59e0b', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>🎓</div><div><div style={{ fontWeight: 900, fontSize: 16, lineHeight: 1 }}>CAT DESA</div><div style={{ fontSize: 10, color: '#64748b' }}>ONLINE EXAM PORTAL</div></div></div>
-          <div style={{ display: 'flex', gap: 18, alignItems: 'center' }} className="nav-links">
-            <a href="#fitur" style={{ textDecoration: 'none', color: '#334155', fontSize: 13, fontWeight: 600 }}>Fitur</a>
-            <a href="#cara" style={{ textDecoration: 'none', color: '#334155', fontSize: 13, fontWeight: 600 }}>Cara Ikut</a>
-            <a href="#faq" style={{ textDecoration: 'none', color: '#334155', fontSize: 13, fontWeight: 600 }}>FAQ</a>
-            <button onClick={() => nav('/login')} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '11px 22px', borderRadius: 20, fontWeight: 800, cursor: 'pointer', fontSize: 13 }}>Masuk →</button>
+    <div style={{ minHeight: '100vh', background: '#f2f4ff', fontFamily: "'Inter', system-ui, sans-serif" }}>
+      {/* HEADER */}
+      <div style={{ background: '#fff', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 20, boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span style={{ fontSize: 26 }}>🎓</span><div><b style={{ fontSize: 15 }}>CAT DESA</b><div style={{ fontSize: 11, color: '#64748b' }}>Seleksi Perangkat Desa • Gresik</div></div></div>
+        <button onClick={() => nav('/login')} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '10px 20px', borderRadius: 12, fontWeight: 800, cursor: 'pointer' }}>Login →</button>
+      </div>
+
+      <div style={{ maxWidth: 900, margin: '0 auto', padding: '20px 16px 40px' }}>
+        {/* HERO */}
+        <div style={{ background: 'linear-gradient(135deg,#0f172a,#312e81,#2563eb)', color: '#fff', padding: 28, borderRadius: 24, textAlign: 'center' }}>
+          <div style={{ fontSize: 44 }}>🎓</div>
+          <h1 style={{ margin: '10px 0 6px', fontSize: 26, lineHeight: 1.3 }}>Seleksi Perangkat Desa<br />Computer Assisted Test (CAT)</h1>
+          <p style={{ opacity: 0.85, fontSize: 14, margin: '0 auto', maxWidth: 560 }}>Ujian online transparan, nilai langsung keluar, ranking otomatis. Daftar di bawah ini, akun langsung jadi, tidak perlu nunggu admin.</p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 16 }}>
+            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '8px 14px', borderRadius: 20, fontSize: 12 }}>✅ Nilai Langsung Keluar</span>
+            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '8px 14px', borderRadius: 20, fontSize: 12 }}>🏆 Ranking Otomatis</span>
+            <span style={{ background: 'rgba(255,255,255,0.2)', padding: '8px 14px', borderRadius: 20, fontSize: 12 }}>🔑 Wajib Token Panitia</span>
           </div>
+          <button onClick={() => document.getElementById('form-daftar')?.scrollIntoView({ behavior: 'smooth' })} style={{ marginTop: 18, background: '#f59e0b', color: '#fff', border: 0, padding: '13px 24px', borderRadius: 14, fontWeight: 800, cursor: 'pointer' }}>📝 Daftar Sekarang — Gratis</button>
         </div>
-      </header>
 
-      {/* HERO */}
-      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '36px 20px 20px', display: 'grid', gridTemplateColumns: '1.1fr 1fr', gap: 24, alignItems: 'center' }} className="hero-grid">
-        <div>
-          <span style={{ background: '#dcfce7', color: '#16a34a', padding: '6px 12px', borderRadius: 20, fontSize: 12, fontWeight: 800 }}>● PENDAFTARAN & UJIAN DIBUKA</span>
-          <h1 style={{ fontSize: 44, lineHeight: 1.05, fontWeight: 900, margin: '16px 0 12px' }}>Ujian Perangkat Desa<br /><span style={{ color: '#2563eb' }}>Cepat, Transparan,</span><br />Terpercaya.</h1>
-          <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.7 }}>Platform ujian online untuk seleksi Perangkat Desa. Daftar dengan data KTP/KK, ujian 100 soal dengan token serempak, hasil langsung transparan — tanpa kertas, tanpa ribet.</p>
-          <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
-            <button onClick={() => nav('/login')} style={{ background: '#2563eb', color: '#fff', border: 0, padding: '14px 24px', borderRadius: 14, fontWeight: 800, cursor: 'pointer', fontSize: 14 }}>Mulai Ujian →</button>
-            <a href="#cara" style={{ background: '#fff', color: '#0f172a', padding: '14px 24px', borderRadius: 14, fontWeight: 700, textDecoration: 'none', fontSize: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>▶ Lihat Cara Ikut</a>
+        {/* CARA DAFTAR */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 14 }} className="grid-3-landing">
+          <div style={{ background: '#fff', padding: 16, borderRadius: 18, textAlign: 'center' }}><div style={{ fontSize: 28 }}>1️⃣</div><b style={{ fontSize: 13 }}>Isi Form Pendaftaran</b><p style={{ fontSize: 12, color: '#64748b' }}>Lengkapi NIK, Nama, Desa, Lowongan di bawah</p></div>
+          <div style={{ background: '#fff', padding: 16, borderRadius: 18, textAlign: 'center' }}><div style={{ fontSize: 28 }}>2️⃣</div><b style={{ fontSize: 13 }}>Login Pakai NIK</b><p style={{ fontSize: 12, color: '#64748b' }}>Password = 6 digit terakhir NIK kamu</p></div>
+          <div style={{ background: '#fff', padding: 16, borderRadius: 18, textAlign: 'center' }}><div style={{ fontSize: 28 }}>3️⃣</div><b style={{ fontSize: 13 }}>Masuk Ujian Pakai Token</b><p style={{ fontSize: 12, color: '#64748b' }}>Token dibagikan panitia saat ujian dimulai</p></div>
+        </div>
+
+        {/* FORM PENDAFTARAN */}
+        <form id="form-daftar" onSubmit={daftar} style={{ background: '#fff', padding: 22, borderRadius: 24, marginTop: 16, boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>📝 Pendaftaran Peserta</h2>
+          <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 16px' }}>Isi sesuai KTP. Yang bertanda * wajib diisi. Setelah daftar, akun langsung jadi.</p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 14px' }} className="grid-form-landing">
+            <div><div style={label}>LOWONGAN *</div><select value={form.lowongan} onChange={(e) => set('lowongan', e.target.value)} style={input}><option value="">-- Pilih Lowongan --</option><option>Perangkat Desa - Kaur Keuangan</option><option>Perangkat Desa - Kaur Umum</option><option>Perangkat Desa - Kasi Pemerintahan</option><option>Perangkat Desa - Kasi Kesejahteraan</option><option>Perangkat Desa - Kasi Pelayanan</option><option>Staff Desa</option><option>Kepala Dusun</option></select></div>
+            <div><div style={label}>NAMA LENGKAP *</div><input value={form.nama} onChange={(e) => set('nama', e.target.value)} style={input} placeholder="Sesuai KTP" /></div>
+            <div><div style={label}>NIK * (16 DIGIT)</div><input value={form.nik} onChange={(e) => set('nik', e.target.value.replace(/\D/g, ''))} style={input} placeholder="16 digit NIK" maxLength={16} /></div>
+            <div><div style={label}>NO. KK</div><input value={form.kk} onChange={(e) => set('kk', e.target.value)} style={input} placeholder="No KK" /></div>
+            <div><div style={label}>NO HP / WA *</div><input value={form.no_hp} onChange={(e) => set('no_hp', e.target.value)} style={input} placeholder="08xxxxxxxxxx" /></div>
+            <div><div style={label}>EMAIL</div><input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} style={input} placeholder="nama@email.com" /></div>
+            <div><div style={label}>TEMPAT LAHIR</div><input value={form.tempat_lahir} onChange={(e) => set('tempat_lahir', e.target.value)} style={input} placeholder="Kota lahir" /></div>
+            <div><div style={label}>TANGGAL LAHIR</div><input type="date" value={form.tanggal_lahir} onChange={(e) => set('tanggal_lahir', e.target.value)} style={input} /></div>
+            <div><div style={label}>JENIS KELAMIN</div><select value={form.jenis_kelamin} onChange={(e) => set('jenis_kelamin', e.target.value)} style={input}><option>Laki-laki</option><option>Perempuan</option></select></div>
+            <div><div style={label}>AGAMA</div><select value={form.agama} onChange={(e) => set('agama', e.target.value)} style={input}><option>Islam</option><option>Kristen Protestan</option><option>Kristen Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option></select></div>
+            <div><div style={label}>STATUS PERKAWINAN</div><select value={form.status_perkawinan} onChange={(e) => set('status_perkawinan', e.target.value)} style={input}><option>Belum Menikah</option><option>Menikah</option><option>Cerai Hidup</option><option>Cerai Mati</option></select></div>
+            <div><div style={label}>PENDIDIKAN TERAKHIR</div><select value={form.pendidikan_terakhir} onChange={(e) => set('pendidikan_terakhir', e.target.value)} style={input}><option>SMA/SMK</option><option>D3</option><option>S1</option><option>S2</option><option>MA</option></select></div>
+            <div><div style={label}>PROVINSI</div><input value={form.provinsi} onChange={(e) => set('provinsi', e.target.value)} style={input} /></div>
+            <div><div style={label}>KABUPATEN</div><input value={form.kabupaten} onChange={(e) => set('kabupaten', e.target.value)} style={input} /></div>
+            <div><div style={label}>KECAMATAN *</div><input value={form.kecamatan} onChange={(e) => set('kecamatan', e.target.value)} style={input} placeholder="Kecamatan" /></div>
+            <div><div style={label}>DESA *</div><input value={form.desa} onChange={(e) => set('desa', e.target.value)} style={input} placeholder="Desa" /></div>
+            <div><div style={label}>DUSUN</div><input value={form.dusun} onChange={(e) => set('dusun', e.target.value)} style={input} placeholder="Dusun" /></div>
+            <div><div style={label}>ALAMAT LENGKAP</div><textarea value={form.alamat_lengkap} onChange={(e) => set('alamat_lengkap', e.target.value)} style={{ ...input, minHeight: 60 }} placeholder="Jalan, RT/RW" /></div>
           </div>
-          <div style={{ display: 'flex', gap: 24, marginTop: 24 }}>
-            <div><b style={{ fontSize: 20 }}>100</b><div style={{ fontSize: 11, color: '#64748b' }}>Soal Ujian</div></div>
-            <div><b style={{ fontSize: 20 }}>120 Menit</b><div style={{ fontSize: 11, color: '#64748b' }}>Waktu Pengerjaan</div></div>
-            <div><b style={{ fontSize: 20 }}>100%</b><div style={{ fontSize: 11, color: '#64748b' }}>Transparan</div></div>
-          </div>
-        </div>
-        <div style={{ background: 'linear-gradient(135deg,#1e40af,#2563eb,#06b6d4)', borderRadius: 24, padding: 22, color: '#fff', position: 'relative', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ background: 'rgba(255,255,255,0.2)', padding: '6px 12px', borderRadius: 20, fontSize: 11 }}>LIVE • UJIAN BERJALAN</span><span>📡</span></div>
-          <h2 style={{ margin: '18px 0 6px', fontSize: 22 }}>Selamat Datang di<br />CAT Desa 👋</h2>
-          <p style={{ fontSize: 13, opacity: 0.9 }}>Siap menguji kemampuanmu? Pastikan NIK & token dari panitia sudah siap.</p>
-          <div style={{ background: '#fff', color: '#0f172a', borderRadius: 16, padding: 16, marginTop: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>Contoh Tampilan Nilai</span><span style={{ background: '#fef3c7', color: '#b45309', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>🏆 Ranking #1</span></div>
-            <div style={{ fontSize: 32, fontWeight: 900, margin: '8px 0 2px' }}>85 <span style={{ fontSize: 14, color: '#64748b' }}>/ 100</span></div>
-            <div style={{ height: 10, background: '#e2e8f0', borderRadius: 20 }}><div style={{ width: '85%', height: '100%', background: '#16a34a', borderRadius: 20 }} /></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b', marginTop: 6 }}><span>Benar: 85 soal</span><span>Waktu: 98 menit</span></div>
-          </div>
-          <button onClick={() => nav('/login')} style={{ width: '100%', marginTop: 14, background: '#f59e0b', color: '#fff', border: 0, padding: 13, borderRadius: 12, fontWeight: 800, cursor: 'pointer' }}>Masuk Sebagai Peserta →</button>
-        </div>
-      </section>
 
-      {/* FITUR */}
-      <section id="fitur" style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 20px' }}>
-        <h2 style={{ textAlign: 'center', fontSize: 24, fontWeight: 900, margin: 0 }}>Kenapa Pakai CAT Desa?</h2>
-        <p style={{ textAlign: 'center', color: '#64748b', fontSize: 13 }}>Semua kebutuhan seleksi perangkat desa dalam satu platform.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginTop: 18 }} className="fitur-grid">
-          {fitur.map((f) => (
-            <div key={f.judul} style={{ background: '#fff', padding: 20, borderRadius: 20, boxShadow: '0 4px 20px rgba(0,0,0,0.04)' }}>
-              <div style={{ width: 48, height: 48, background: f.warna + '1a', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>{f.icon}</div>
-              <h3 style={{ margin: '12px 0 6px', fontSize: 15 }}>{f.judul}</h3>
-              <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.6, margin: 0 }}>{f.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+          <div style={{ background: '#fef3c7', padding: 12, borderRadius: 12, fontSize: 12, color: '#92400e', marginTop: 14 }}>⚠️ Pastikan NIK benar! NIK dipakai untuk Login. Password kamu otomatis = <b>6 digit terakhir NIK</b>. Contoh NIK 352...123456 → Password <b>123456</b>.</div>
+          <button disabled={loading} style={{ width: '100%', marginTop: 14, background: '#16a34a', color: '#fff', border: 0, padding: 15, borderRadius: 14, fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>{loading ? 'Menyimpan...' : '✅ Daftar & Buat Akun'}</button>
+          <p style={{ fontSize: 12, color: '#64748b', textAlign: 'center', margin: '10px 0 0' }}>Sudah daftar? <span onClick={() => nav('/login')} style={{ color: '#2563eb', fontWeight: 800, cursor: 'pointer' }}>Login di sini →</span></p>
+        </form>
 
-      {/* CARA IKUT */}
-      <section id="cara" style={{ maxWidth: 1200, margin: '0 auto', padding: '10px 20px 28px' }}>
-        <div style={{ background: '#0f172a', borderRadius: 24, padding: 28, color: '#fff' }}>
-          <h2 style={{ margin: 0, fontSize: 22 }}>Cara Ikut Ujian — 4 Langkah Mudah</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginTop: 18 }} className="langkah-grid">
-            {langkah.map((l) => (
-              <div key={l.no} style={{ background: 'rgba(255,255,255,0.08)', padding: 16, borderRadius: 16 }}>
-                <div style={{ width: 36, height: 36, background: '#2563eb', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900 }}>{l.no}</div>
-                <b style={{ display: 'block', marginTop: 10 }}>{l.judul}</b>
-                <p style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.6 }}>{l.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" style={{ maxWidth: 800, margin: '0 auto', padding: '0 20px 28px' }}>
-        <h2 style={{ textAlign: 'center', fontSize: 22, fontWeight: 900 }}>Pertanyaan yang Sering Ditanyakan</h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
-          {faq.map((f, i) => (
-            <div key={i} style={{ background: '#fff', borderRadius: 16, overflow: 'hidden' }}>
-              <button onClick={() => setOpenFaq(openFaq === i ? -1 : i)} style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, padding: '16px 18px', fontWeight: 700, cursor: 'pointer', display: 'flex', justifyContent: 'space-between' }}>{f.q} <span>{openFaq === i ? '−' : '+'}</span></button>
-              {openFaq === i && <p style={{ padding: '0 18px 16px', fontSize: 13, color: '#64748b', lineHeight: 1.6, margin: 0 }}>{f.a}</p>}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA BAWAH */}
-      <section style={{ maxWidth: 1200, margin: '0 auto', padding: '0 20px 30px' }}>
-        <div style={{ background: 'linear-gradient(135deg,#2563eb,#06b6d4)', borderRadius: 24, padding: 28, textAlign: 'center', color: '#fff' }}>
-          <h2 style={{ margin: 0, fontSize: 24 }}>Siap Mengikuti Ujian?</h2>
-          <p style={{ opacity: 0.9, fontSize: 13 }}>Login sekarang dengan NIK kamu dan tunggu token dari panitia.</p>
-          <button onClick={() => nav('/login')} style={{ background: '#fff', color: '#2563eb', border: 0, padding: '14px 28px', borderRadius: 14, fontWeight: 900, cursor: 'pointer', marginTop: 10 }}>Masuk Sekarang →</button>
-        </div>
-      </section>
-
-      <footer style={{ textAlign: 'center', padding: '0 20px 24px', fontSize: 12, color: '#94a3b8' }}>© 2026 CAT Desa • Platform Ujian Online Perangkat Desa • Dibuat untuk seleksi yang transparan & terpercaya</footer>
-      <style>{`@media (max-width: 768px){ .hero-grid, .fitur-grid, .langkah-grid{ grid-template-columns: 1fr !important } .nav-links a{ display:none } h1{ font-size: 32px !important } }`}</style>
+        <p style={{ textAlign: 'center', fontSize: 12, color: '#94a3b8', marginTop: 16 }}>© CAT Desa • Panitia Seleksi Perangkat Desa • Data pendaftar langsung masuk ke dashboard Admin / Panitia</p>
+      </div>
+      <style>{`@media (max-width: 768px){ .grid-3-landing{ grid-template-columns: 1fr !important } .grid-form-landing{ grid-template-columns: 1fr !important } }`}</style>
     </div>
   )
 }
